@@ -51,29 +51,28 @@ export function FinderIcon() {
   );
 }
 
-export function SafariIcon() {
+export function LightweightBrowserIcon() {
   return (
-    <div className="w-full h-full rounded-[14px] overflow-hidden shadow-lg relative bg-gradient-to-br from-[#60a5fa] via-[#2563eb] to-[#1d4ed8] flex items-center justify-center border border-white/25">
-      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white via-[#f1f5f9] to-[#cbd5e1] p-0.5 shadow-md flex items-center justify-center">
-        <div className="w-full h-full rounded-full bg-gradient-to-br from-[#0284c7] via-[#0369a1] to-[#075985] flex items-center justify-center relative overflow-hidden">
-          {/* Compass ticks */}
-          <div className="absolute inset-0 opacity-40">
-            <div className="absolute top-0.5 left-1/2 -translate-x-1/2 w-0.5 h-1 bg-white" />
-            <div className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-0.5 h-1 bg-white" />
-            <div className="absolute left-0.5 top-1/2 -translate-y-1/2 w-1 h-0.5 bg-white" />
-            <div className="absolute right-0.5 top-1/2 -translate-y-1/2 w-1 h-0.5 bg-white" />
-          </div>
-          {/* Compass Needle */}
-          <div className="relative w-7 h-7 flex items-center justify-center rotate-45">
-            <div className="w-1.5 h-3.5 bg-red-500 rounded-t-sm shadow-sm" />
-            <div className="w-1.5 h-3.5 bg-white rounded-b-sm shadow-sm" />
-          </div>
+    <div className="w-full h-full rounded-[14px] overflow-hidden shadow-lg relative bg-gradient-to-br from-[#121316] via-[#1a1b20] to-[#0c0d0f] flex items-center justify-center border border-cyan-500/30">
+      <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/20 via-transparent to-emerald-500/20 pointer-events-none" />
+      <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-500 p-0.5 shadow-md flex items-center justify-center">
+        <div className="w-full h-full rounded-[10px] bg-[#141416] flex items-center justify-center">
+          <svg viewBox="0 0 24 24" className="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
         </div>
       </div>
-      <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-white/30 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-white/20 pointer-events-none" />
     </div>
   );
 }
+
+export function ZenIcon() {
+  return <LightweightBrowserIcon />;
+}
+
+export const ChromeIcon = LightweightBrowserIcon;
+export const SafariIcon = LightweightBrowserIcon;
 
 export function MessagesIcon() {
   return (
@@ -272,10 +271,10 @@ export function TerminalAppIcon() {
   );
 }
 
-// Active Dock Icons (EnvOS IDE, Safari, Messages, Notes, Launchpad, Settings)
+// Active Dock Icons (EnvOS IDE, Lightweight Browser, Messages, Notes, Launchpad, Settings)
 export const MACOS_APPS: DockAppItem[] = [
   { id: "ide", name: "EnvOS IDE", icon: <IdeIcon /> },
-  { id: "safari", name: "Safari Browser", icon: <SafariIcon /> },
+  { id: "browser", name: "Lightweight Browser", icon: <LightweightBrowserIcon /> },
   { id: "messages", name: "Messages", icon: <MessagesIcon /> },
   { id: "notes", name: "Notes", icon: <NotesIcon /> },
   { id: "launchpad", name: "Launchpad", icon: <LaunchpadIcon /> },

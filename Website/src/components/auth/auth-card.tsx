@@ -75,6 +75,32 @@ export function AuthCard({ defaultMode = "login" }: AuthCardProps) {
       setErrorMessage(null);
 
       const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+
+      // If running inside an iframe, embedded container, or preview window, Google blocks OAuth with "This browser or app may not be secure".
+      // We detect this and open Google Sign-In in a top-level native browser tab to pass Google's security checks.
+      const isEmbedded = typeof window !== "undefined" && window.self !== window.top;
+      if (isEmbedded) {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: `${redirectOrigin}/auth/callback`,
+            skipBrowserRedirect: true,
+          },
+        });
+
+        if (error) {
+          setErrorMessage(error.message);
+          setIsLoading(false);
+          return;
+        }
+
+        if (data?.url) {
+          window.open(data.url, "_blank");
+          setIsLoading(false);
+          return;
+        }
+      }
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

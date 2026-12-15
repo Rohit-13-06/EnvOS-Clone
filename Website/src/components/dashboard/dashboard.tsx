@@ -163,8 +163,8 @@ export function Dashboard() {
   }, []);
 
   // Poll real-time hardware telemetry from Laptop 2
-  const checkRunnerTelemetry = useCallback(async () => {
-    if (!runnerUrl) return;
+  const checkRunnerTelemetry = useCallback(async (): Promise<boolean> => {
+    if (!runnerUrl) return false;
     const start = performance.now();
     try {
       const cleanUrl = runnerUrl.replace(/\/+$/, "");
@@ -184,12 +184,14 @@ export function Dashboard() {
         setRamFootprint(data.ramUsedGb ?? null);
         setStorageFootprint(data.storageUsedMb ?? 0);
         setNetworkPing(ping);
+        return true;
       } else {
         setRunnerConnected(false);
         setCpuLoad(null);
         setRamFootprint(null);
         setStorageFootprint(null);
         setNetworkPing(null);
+        return false;
       }
     } catch {
       setRunnerConnected(false);
@@ -197,13 +199,27 @@ export function Dashboard() {
       setRamFootprint(null);
       setStorageFootprint(null);
       setNetworkPing(null);
+      return false;
     }
   }, [runnerUrl]);
 
   useEffect(() => {
-    checkRunnerTelemetry();
-    const interval = setInterval(checkRunnerTelemetry, 2500);
-    return () => clearInterval(interval);
+    let isCancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const poll = async () => {
+      const connected = await checkRunnerTelemetry();
+      if (!isCancelled) {
+        // Poll every 2.5s when connected, back off to 30s when runner is offline
+        timerId = setTimeout(poll, connected ? 2500 : 30000);
+      }
+    };
+
+    poll();
+    return () => {
+      isCancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [checkRunnerTelemetry]);
 
   const handleTestConnection = async () => {
@@ -310,7 +326,7 @@ export function Dashboard() {
           status: "active",
           os_state: {
             wallpaper: "/OSwallpaper.jpg",
-            open_windows: ["ide", "safari"],
+            open_windows: [],
             runner_url: runnerUrl,
           },
         }, { onConflict: "room_code" });

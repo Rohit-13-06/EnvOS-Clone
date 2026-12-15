@@ -152,9 +152,9 @@ export function FileExplorer({
               <div className="px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 flex items-center justify-between text-[11px] text-zinc-300">
                 <div className="flex items-center gap-2">
                   <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Laptop 2 SSD</span>
+                  <span>Workspace Disk</span>
                 </div>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               </div>
               <div className="px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 flex items-center justify-between text-[11px] text-zinc-300">
                 <div className="flex items-center gap-2">

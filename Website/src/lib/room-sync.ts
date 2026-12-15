@@ -4,8 +4,16 @@ import {
   RoomPolicies,
   RoomState,
 } from "@/types/workspace";
+import { supabase } from "@/lib/supabase";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 
 const STORAGE_PREFIX = "envos_room_state_";
+const CLIENT_TAB_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `tab_${Math.random().toString(36).slice(2)}`;
+
+const activeRealtimeChannels = new Map<string, RealtimeChannel>();
 
 export type RoomSyncEvent =
   | { type: "STATE_UPDATE"; payload: RoomState }
@@ -15,6 +23,7 @@ export type RoomSyncEvent =
   | { type: "PING"; payload: { memberId: string } }
   | { type: "CHAT_MESSAGE"; payload: any }
   | { type: "NOTES_UPDATE"; payload: { notes: string; sender?: string } }
+  | { type: "FILES_UPDATE"; payload: { files: Record<string, string>; senderId?: string } }
   | {
       type: "CURSOR_MOVE";
       payload: {
@@ -33,53 +42,12 @@ export const DEFAULT_POLICIES: RoomPolicies = {
   ansiCompression: true,
 };
 
-export const INITIAL_COLLABORATORS: Collaborator[] = [
-  {
-    id: "user-host-krishna",
-    name: "Krishna",
-    role: "host",
-    status: "ready",
-    isHost: true,
-    avatarColor: "from-amber-400 to-yellow-600",
-    ping: 3.2,
-    joinedAt: "Host",
-    runnerClient: "Laptop 1 (Master)",
-  },
-  {
-    id: "user-rahul-patel",
-    name: "Rahul Patel",
-    role: "editor_full",
-    status: "admitted",
-    avatarColor: "from-cyan-400 to-blue-600",
-    ping: 4.8,
-    joinedAt: "2m ago",
-    runnerClient: "MacBook Pro M2",
-  },
-  {
-    id: "user-sneha-roy",
-    name: "Sneha Roy",
-    role: "editor_code",
-    status: "admitted",
-    avatarColor: "from-emerald-400 to-teal-600",
-    ping: 5.1,
-    joinedAt: "1m ago",
-    runnerClient: "Ubuntu 24.04 DevBox",
-  },
-  {
-    id: "user-alex-vance",
-    name: "Alex Vance",
-    role: "viewer",
-    status: "pending",
-    avatarColor: "from-purple-400 to-indigo-600",
-    ping: 8.4,
-    joinedAt: "Just now",
-    runnerClient: "Chromebook Pixel",
-  },
-];
+export const INITIAL_COLLABORATORS: Collaborator[] = [];
 
 export function getInitialRoomState(
   roomCode: string,
-  workspaceName = "dev-runtime"
+  workspaceName = "dev-runtime",
+  hostName = "Host"
 ): RoomState {
   return {
     roomCode: roomCode.toUpperCase(),
@@ -87,9 +55,9 @@ export function getInitialRoomState(
     runner: "Laptop 2 Ready",
     targetPath: `./workspaces/ws_${roomCode.toUpperCase()}`,
     status: "lobby",
-    hostName: "Krishna",
+    hostName,
     policies: { ...DEFAULT_POLICIES },
-    collaborators: [...INITIAL_COLLABORATORS],
+    collaborators: [],
   };
 }
 
@@ -102,7 +70,17 @@ export function loadRoomState(roomCode: string): RoomState {
   const stored = localStorage.getItem(key);
   if (stored) {
     try {
-      return JSON.parse(stored) as RoomState;
+      const parsed = JSON.parse(stored) as RoomState;
+      // Filter out any stale mock collaborators from previous sessions
+      const cleanCollaborators = (parsed.collaborators || []).filter(
+        (c) =>
+          !["user-rahul-patel", "user-sneha-roy", "user-alex-vance", "user-host-krishna"].includes(c.id) &&
+          !["Rahul Patel", "Sneha Roy", "Alex Vance", "Krishna"].includes(c.name)
+      );
+      return {
+        ...parsed,
+        collaborators: cleanCollaborators,
+      };
     } catch {
       // Fallback
     }
@@ -131,13 +109,31 @@ export function persistRoomState(state: RoomState): void {
 
 export function broadcastRoomEvent(roomCode: string, event: RoomSyncEvent): void {
   if (typeof window === "undefined") return;
+  const code = roomCode.toUpperCase();
 
+  // 1. Instant same-browser tab synchronization
   try {
-    const channel = new BroadcastChannel(`envos_channel_${roomCode.toUpperCase()}`);
+    const channel = new BroadcastChannel(`envos_channel_${code}`);
     channel.postMessage(event);
     channel.close();
   } catch {
     // broadcast failed
+  }
+
+  // 2. Cross-device Supabase Realtime broadcast
+  try {
+    const rtChannel = activeRealtimeChannels.get(code);
+    if (rtChannel) {
+      rtChannel
+        .send({
+          type: "broadcast",
+          event: "room_event",
+          payload: { ...event, _senderTabId: CLIENT_TAB_ID },
+        })
+        .catch(() => {});
+    }
+  } catch {
+    // ignore realtime send errors when offline
   }
 }
 
@@ -161,6 +157,25 @@ export function subscribeToRoomEvents(
     channel = null;
   }
 
+  // Cross-device Supabase Realtime subscription
+  let rtChannel: RealtimeChannel | null = null;
+  try {
+    rtChannel = supabase
+      .channel(`envos_room_${code}`, {
+        config: { broadcast: { self: false } },
+      })
+      .on("broadcast", { event: "room_event" }, (msg) => {
+        const data = msg?.payload as (RoomSyncEvent & { _senderTabId?: string }) | undefined;
+        if (data && data._senderTabId !== CLIENT_TAB_ID) {
+          callback(data as RoomSyncEvent);
+        }
+      })
+      .subscribe();
+    activeRealtimeChannels.set(code, rtChannel);
+  } catch {
+    rtChannel = null;
+  }
+
   // Storage fallback for cross-tab notification
   const handleStorage = (e: StorageEvent) => {
     if (e.key === `${STORAGE_PREFIX}${code}` && e.newValue) {
@@ -178,6 +193,10 @@ export function subscribeToRoomEvents(
   return () => {
     if (channel) {
       channel.close();
+    }
+    if (rtChannel) {
+      activeRealtimeChannels.delete(code);
+      supabase.removeChannel(rtChannel).catch(() => {});
     }
     window.removeEventListener("storage", handleStorage);
   };

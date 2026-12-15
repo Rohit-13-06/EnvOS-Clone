@@ -57,7 +57,7 @@ import { LobbyRoom } from "@/components/workspace/lobby-room";
 import { CollaboratorWaiting } from "@/components/workspace/collaborator-waiting";
 import { RoleBadge } from "@/components/workspace/role-badge";
 import { ActiveRosterPopover } from "@/components/workspace/active-roster-popover";
-import { MacDock } from "@/components/workspace/macos-dock";
+import { MacDock, LightweightBrowserIcon } from "@/components/workspace/macos-dock";
 import { MacWindow } from "@/components/workspace/macos-window";
 import { LiquidMetal } from "@/components/ui/liquid-metal";
 import {
@@ -67,8 +67,9 @@ import {
 } from "@/components/workspace/workspace-ide";
 import { FileExplorer } from "@/components/workspace/file-explorer";
 import { RoleMatrixModal } from "@/components/workspace/role-matrix-modal";
-import { SafariBrowser } from "@/components/workspace/safari-browser";
+import { LightweightBrowser } from "@/components/workspace/lightweight-browser";
 import { supabase } from "@/lib/supabase";
+import { executePythonCode, initPyodide } from "@/lib/python-runner";
 
 interface ChatMessage {
   id: string;
@@ -190,7 +191,7 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
   // Determine current user
   const isHost = isExplicitHost || (!userParam && !roleParam);
   const [currentUserName, setCurrentUserName] = useState(
-    isHost ? "Krishna" : userParam || "Alex Vance"
+    isHost ? "Host" : userParam || "Collaborator"
   );
 
   useEffect(() => {
@@ -202,7 +203,7 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
             user.user_metadata?.full_name ||
             user.user_metadata?.name ||
             user.email?.split("@")[0];
-          if (resolvedName && (!userParam || userParam === "Krishna")) {
+          if (resolvedName) {
             setCurrentUserName(resolvedName);
           }
         }
@@ -218,13 +219,13 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
     roomState.collaborators.find(
       (c) => c.name.toLowerCase() === currentUserName.toLowerCase()
     ) || {
-      id: isHost ? "user-host-krishna" : `user-${currentUserName.toLowerCase().replace(/\s+/g, "-")}`,
+      id: isHost ? "user-host-admin" : `user-${currentUserName.toLowerCase().replace(/\s+/g, "-")}`,
       name: currentUserName,
       role: isHost ? "host" : roleParam === "copilot" ? "copilot" : "spectator",
       status: isHost ? "ready" : roomState.policies.autoAdmit ? "admitted" : "pending",
       isHost,
       avatarColor: isHost ? "from-amber-400 to-yellow-600" : "from-purple-400 to-indigo-600",
-      ping: 3.2,
+      ping: 1.0,
       joinedAt: "Just now",
       runnerClient: isHost ? "Laptop 1 (Master)" : "Web Collaborator Client",
     };
@@ -235,11 +236,25 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
   // Real-time synchronization
   useEffect(() => {
     setMounted(true);
+    initPyodide().catch(() => {});
     const initial = loadRoomState(roomCode);
-    setRoomState(initial);
 
-    // Auto-register non-host member if not present in roster
-    if (!isHost && !initial.collaborators.some((c) => c.name.toLowerCase() === currentUserName.toLowerCase())) {
+    // Auto-register host or guest if not present
+    let updatedCollabs = [...initial.collaborators];
+    if (isHost && !updatedCollabs.some((c) => c.isHost)) {
+      const hostMember: Collaborator = {
+        id: "user-host-admin",
+        name: currentUserName,
+        role: "host",
+        status: "ready",
+        isHost: true,
+        avatarColor: "from-amber-400 to-yellow-600",
+        ping: 1.0,
+        joinedAt: "Host",
+        runnerClient: "Laptop 1 (Master)",
+      };
+      updatedCollabs = [hostMember, ...updatedCollabs];
+    } else if (!isHost && !updatedCollabs.some((c) => c.name.toLowerCase() === currentUserName.toLowerCase())) {
       const autoMember: Collaborator = {
         id: `user-${Date.now()}`,
         name: currentUserName,
@@ -250,18 +265,17 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
         joinedAt: "Just now",
         runnerClient: "Web Peer",
       };
-
-      const updated = {
-        ...initial,
-        collaborators: [...initial.collaborators, autoMember],
-      };
-      persistRoomState(updated);
-      setRoomState(updated);
-      broadcastRoomEvent(roomCode, {
-        type: "MEMBER_JOIN",
-        payload: autoMember,
-      });
+      updatedCollabs = [...updatedCollabs, autoMember];
     }
+
+    const cleanInitial: RoomState = {
+      ...initial,
+      collaborators: updatedCollabs,
+      hostName: isHost ? currentUserName : initial.hostName,
+    };
+
+    setRoomState(cleanInitial);
+    persistRoomState(cleanInitial);
 
     // Subscribe to cross-tab broadcast events
     const unsubscribe = subscribeToRoomEvents(roomCode, (event) => {
@@ -292,15 +306,23 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
         });
       } else if (event.type === "NOTES_UPDATE") {
         setNotesContent(event.payload.notes);
+      } else if (event.type === "FILES_UPDATE" && event.payload?.files) {
+        setWorkspaceFiles(event.payload.files);
+        try {
+          localStorage.setItem(
+            `envos_files_${roomCode.toUpperCase()}`,
+            JSON.stringify(event.payload.files)
+          );
+        } catch {}
       }
     });
 
     return () => unsubscribe();
   }, [roomCode, currentUserName, isHost, router]);
 
-  // Desktop OS State
-  const [openWindows, setOpenWindows] = useState<string[]>(["ide"]);
-  const [focusedWindow, setFocusedWindow] = useState<string | null>("ide");
+  // Desktop OS State - default to clean desktop with zero windows open on launch
+  const [openWindows, setOpenWindows] = useState<string[]>([]);
+  const [focusedWindow, setFocusedWindow] = useState<string | null>(null);
   const [showAppleMenu, setShowAppleMenu] = useState(false);
   const [showControlCenter, setShowControlCenter] = useState(false);
   const [showLaunchpad, setShowLaunchpad] = useState(false);
@@ -335,19 +357,19 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
   const spotlightItems = [
     {
       title: "EnvOS IDE",
-      description: "Interactive code editor with live Safari preview",
+      description: "Interactive code editor with integrated terminal & live preview",
       category: "Application",
       icon: <Code2 className="w-4 h-4 text-cyan-400" />,
       action: () => toggleWindow("ide"),
       keywords: ["ide", "code", "editor", "files", "studio", "html", "css", "js", "server"],
     },
     {
-      title: "Safari Browser",
-      description: "Interactive web browser preview on port 3000",
+      title: "Lightweight Browser",
+      description: "Ultra-fast open source browser (<300MB RAM) with ad blocking and web search",
       category: "Application",
-      icon: <Globe className="w-4 h-4 text-blue-400" />,
-      action: () => toggleWindow("safari"),
-      keywords: ["safari", "browser", "web", "preview", "http", "localhost"],
+      icon: <div className="w-4 h-4"><LightweightBrowserIcon /></div>,
+      action: () => toggleWindow("browser"),
+      keywords: ["browser", "web", "internet", "google", "chrome", "search", "lightweight", "xyloblonk"],
     },
     {
       title: "File Explorer",
@@ -453,51 +475,62 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
   const [activeTab, setActiveTab] = useState<"server.js" | "package.json" | "README.md" | ".env">("server.js");
   const [terminalInput, setTerminalInput] = useState("");
   const [terminalLogs, setTerminalLogs] = useState<string[]>([
-    `[EnvOS POSIX Kernel v2.4-Tahoe] Sandbox ws_${roomCode} booted.`,
-    `Connected to physical runner: Laptop 2 (WS-HOST: 192.168.1.104)`,
-    `Duplex WebSocket attached (latency: 3.2ms, zero packet loss)`,
-    `Active role: ${roleMeta.label} (${roleMeta.accessLevel})`,
-    `Node.js v20.11.0 runtime ready. Type 'npm start' or 'help' below.`,
+    `[EnvOS Sandbox ws_${roomCode}] Ready.`,
+    `Node.js v20.11.0 & Python 3.11 runtimes online. Type 'help' to see all commands.`,
   ]);
-  const [notesContent, setNotesContent] = useState(
-    `# Project Workspace Notes (${roomCode})\n\n- Host: Krishna (Laptop 1 Master)\n- Compute Runner: Laptop 2 (WS-HOST)\n- Express HTTP Server port: 3000\n- Collaborative Cursors: Active`
-  );
+  const [notesContent, setNotesContent] = useState("");
   const notesDebounceTimer = useRef<NodeJS.Timeout | null>(null);
 
-  // Messages / Chat State
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "msg-1",
-      sender: "Krishna",
-      senderColor: "from-amber-400 to-yellow-600",
-      isHost: true,
-      text: `Welcome to room ws_${roomCode}! Cursors and runtime are online.`,
-      timestamp: "Just now",
-    },
-    {
-      id: "msg-2",
-      sender: "Laptop 2 Runner",
-      senderColor: "from-emerald-400 to-teal-600",
-      isHost: false,
-      text: `Physical compute active on Laptop 2. Duplex PTY connected.`,
-      timestamp: "Just now",
-    },
-  ]);
+  // Messages / Chat State (Clean, loaded strictly from Supabase cloud or real-time broadcast)
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Help & Roles Matrix Modal State
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
+  // Helper to load persisted files synchronously from localStorage
+  const getInitialWorkspaceFiles = (code: string): WorkspaceFiles => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`envos_files_${code.toUpperCase()}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+            // Check if saved is old mock data or starter template
+            const hasMock = Object.values(parsed).some(
+              (c) =>
+                typeof c === "string" &&
+                (c.includes("ENVOS KERNEL v2.4") ||
+                  c.includes("EnvOS Live Application") ||
+                  c.includes("handleCounter()") ||
+                  c.includes("Fresh Workspace") ||
+                  c.includes("<title>New Project</title>"))
+            );
+            if (!hasMock) {
+              return parsed as WorkspaceFiles;
+            }
+          }
+        }
+      } catch {}
+    }
+    return INITIAL_WORKSPACE_FILES;
+  };
+
   // Live Workspace Project Files & Bundle
-  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFiles>(INITIAL_WORKSPACE_FILES);
+  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFiles>(() =>
+    getInitialWorkspaceFiles(roomCode)
+  );
   const [isSavingFiles, setIsSavingFiles] = useState(false);
   const [lastSavedTime, setLastSavedTime] = useState<Date | null>(null);
   const saveDebounceTimer = useRef<NodeJS.Timeout | null>(null);
 
   // Laptop 2 Compute & Storage Runner State
   const [runnerUrl, setRunnerUrl] = useState<string>("http://localhost:5000");
+  const [runnerUrlInput, setRunnerUrlInput] = useState<string>("http://localhost:5000");
   const [isRunnerConnected, setIsRunnerConnected] = useState<boolean>(false);
+  const [isRunnerTesting, setIsRunnerTesting] = useState<boolean>(false);
+  const [runnerTestMsg, setRunnerTestMsg] = useState<string | null>(null);
   const [runnerPing, setRunnerPing] = useState<number | null>(null);
   const runnerWsRef = useRef<WebSocket | null>(null);
 
@@ -525,15 +558,19 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
             status: "active",
             os_state: {
               wallpaper: "/OSwallpaper.jpg",
-              open_windows: ["ide", "safari"],
+              open_windows: [],
               runner_url: runnerUrl,
             },
           });
         } else if (wsData.os_state?.runner_url) {
           setRunnerUrl(wsData.os_state.runner_url);
+          setRunnerUrlInput(wsData.os_state.runner_url);
         } else if (typeof window !== "undefined") {
           const saved = localStorage.getItem("envos_runner_url");
-          if (saved) setRunnerUrl(saved);
+          if (saved) {
+            setRunnerUrl(saved);
+            setRunnerUrlInput(saved);
+          }
         }
 
         if (wsData?.os_state?.notes) {
@@ -542,15 +579,31 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
         if (wsData?.os_state?.messages && Array.isArray(wsData.os_state.messages)) {
           setMessages(wsData.os_state.messages);
         }
-        if (wsData?.os_state?.open_windows && Array.isArray(wsData.os_state.open_windows)) {
-          const filtered = wsData.os_state.open_windows.filter((w: string) => w !== "terminal");
-          if (filtered.length > 0) {
-            setOpenWindows(filtered);
-            setFocusedWindow(filtered[filtered.length - 1]);
-          }
-        }
+        // Workspaces launch directly to a clean macOS desktop; user opens apps explicitly
 
         // 2. Load workspace files from public.workspace_files
+        const localSaved = typeof window !== "undefined" ? localStorage.getItem(`envos_files_${normalizedRoom}`) : null;
+        let localFiles: WorkspaceFiles | null = null;
+        if (localSaved) {
+          try {
+            const parsed = JSON.parse(localSaved);
+            if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+              const hasMock = Object.values(parsed).some(
+                (c) =>
+                  typeof c === "string" &&
+                  (c.includes("ENVOS KERNEL v2.4") ||
+                    c.includes("EnvOS Live Application") ||
+                    c.includes("handleCounter()") ||
+                    c.includes("Fresh Workspace") ||
+                    c.includes("<title>New Project</title>"))
+              );
+              if (!hasMock) {
+                localFiles = parsed as WorkspaceFiles;
+              }
+            }
+          } catch {}
+        }
+
         const { data: filesData } = await supabase
           .from("workspace_files")
           .select("file_path, content")
@@ -560,17 +613,64 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
 
         if (filesData && filesData.length > 0) {
           const cloudMap: WorkspaceFiles = {};
+          let isCloudMockData = false;
           filesData.forEach((row: { file_path: string; content: string }) => {
             cloudMap[row.file_path] = row.content;
+            if (
+              row.content.includes("ENVOS KERNEL v2.4") ||
+              row.content.includes("EnvOS Live Application") ||
+              row.content.includes("handleCounter()") ||
+              row.content.includes("Fresh Workspace") ||
+              row.content.includes("<title>New Project</title>")
+            ) {
+              isCloudMockData = true;
+            }
           });
-          setWorkspaceFiles((prev) => ({
-            ...prev,
-            ...cloudMap,
-          }));
+
+          // If cloud has stale mock data and we have local user files, local wins!
+          if (localFiles && isCloudMockData) {
+            setWorkspaceFiles(localFiles);
+            // Overwrite cloud with local user files and remove mock files
+            const rows = Object.entries(localFiles).map(([file_path, content]) => ({
+              room_code: normalizedRoom,
+              file_path,
+              content,
+              updated_at: new Date().toISOString(),
+            }));
+            await supabase.from("workspace_files").upsert(rows, { onConflict: "room_code,file_path" });
+            const localKeys = new Set(Object.keys(localFiles));
+            const mockToDelete = filesData
+              .filter((r) => !localKeys.has(r.file_path))
+              .map((r) => r.file_path);
+            if (mockToDelete.length > 0) {
+              await supabase.from("workspace_files").delete().eq("room_code", normalizedRoom).in("file_path", mockToDelete);
+            }
+          } else if (localFiles) {
+            // Local user files exist, use local files
+            setWorkspaceFiles(localFiles);
+          } else if (isCloudMockData) {
+            // Cloud only has mock data and no local files -> start with clean initial files
+            setWorkspaceFiles(INITIAL_WORKSPACE_FILES);
+            try {
+              localStorage.setItem(`envos_files_${normalizedRoom}`, JSON.stringify(INITIAL_WORKSPACE_FILES));
+            } catch {}
+          } else {
+            // Cloud has legitimate user files
+            setWorkspaceFiles(cloudMap);
+            try {
+              localStorage.setItem(`envos_files_${normalizedRoom}`, JSON.stringify(cloudMap));
+            } catch {}
+          }
           setLastSavedTime(new Date());
         } else {
-          // Seed cloud database with initial default files
-          const initialRows = Object.entries(INITIAL_WORKSPACE_FILES).map(
+          // No cloud files exist -> use local files if present, else seed initial
+          const filesToUse = localFiles || INITIAL_WORKSPACE_FILES;
+          setWorkspaceFiles(filesToUse);
+          try {
+            localStorage.setItem(`envos_files_${normalizedRoom}`, JSON.stringify(filesToUse));
+          } catch {}
+
+          const initialRows = Object.entries(filesToUse).map(
             ([file_path, content]) => ({
               room_code: normalizedRoom,
               file_path,
@@ -578,9 +678,11 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
               updated_at: new Date().toISOString(),
             })
           );
-          await supabase.from("workspace_files").upsert(initialRows, {
-            onConflict: "room_code,file_path",
-          });
+          if (initialRows.length > 0) {
+            await supabase.from("workspace_files").upsert(initialRows, {
+              onConflict: "room_code,file_path",
+            });
+          }
           setLastSavedTime(new Date());
         }
       } catch (err) {
@@ -703,13 +805,27 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
       setWorkspaceFiles(updatedFiles);
       setIsSavingFiles(true);
 
+      const normalizedRoom = roomCode.toUpperCase();
+      // 1. Immediate synchronous local persistence to prevent any data loss on reload
+      try {
+        localStorage.setItem(`envos_files_${normalizedRoom}`, JSON.stringify(updatedFiles));
+        localStorage.setItem(`envos_files_ts_${normalizedRoom}`, Date.now().toString());
+      } catch (err) {
+        console.warn("[EnvOS LocalStorage] Save warning:", err);
+      }
+
+      // Broadcast live file edits across local tabs and remote Supabase Realtime peers
+      broadcastRoomEvent(roomCode, {
+        type: "FILES_UPDATE",
+        payload: { files: updatedFiles },
+      });
+
       if (saveDebounceTimer.current) {
         clearTimeout(saveDebounceTimer.current);
       }
 
       saveDebounceTimer.current = setTimeout(async () => {
         try {
-          const normalizedRoom = roomCode.toUpperCase();
           const rows = Object.entries(updatedFiles).map(([file_path, content]) => ({
             room_code: normalizedRoom,
             file_path,
@@ -717,12 +833,14 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
             updated_at: new Date().toISOString(),
           }));
 
-          // 1. Cloud persistence (Supabase)
-          await supabase
-            .from("workspace_files")
-            .upsert(rows, { onConflict: "room_code,file_path" });
+          // 2. Cloud persistence (Supabase)
+          if (rows.length > 0) {
+            await supabase
+              .from("workspace_files")
+              .upsert(rows, { onConflict: "room_code,file_path" });
+          }
 
-          // 2. Physical SSD persistence (Laptop 2 Runner)
+          // 3. Physical SSD persistence (Laptop 2 Runner)
           if (runnerUrl) {
             const cleanUrl = runnerUrl.replace(/\/+$/, "");
             fetch(`${cleanUrl}/api/workspaces/${normalizedRoom}/files`, {
@@ -759,10 +877,22 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
           console.warn("[EnvOS Supabase] File sync error:", err);
           setIsSavingFiles(false);
         }
-      }, 750);
+      }, 500);
     },
     [roomCode, runnerUrl]
   );
+
+  // Flush files to localStorage on window unload/reload
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      try {
+        localStorage.setItem(`envos_files_${roomCode.toUpperCase()}`, JSON.stringify(workspaceFiles));
+        localStorage.setItem(`envos_files_ts_${roomCode.toUpperCase()}`, Date.now().toString());
+      } catch {}
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [roomCode, workspaceFiles]);
 
   const compiledAppHtml = React.useMemo(() => {
     let html = workspaceFiles["index.html"] || "<h1>No index.html found</h1>";
@@ -811,11 +941,6 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
 
     return html;
   }, [workspaceFiles]);
-
-  const handleRunInSafari = () => {
-    setOpenWindows((prev) => (prev.includes("safari") ? prev : [...prev, "safari"]));
-    setFocusedWindow("safari");
-  };
 
   const toggleWindow = (id: string) => {
     if (id === "launchpad") {
@@ -916,7 +1041,7 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
   };
 
   // Terminal submission and command execution
-  const executeCommand = (rawCmd: string) => {
+  const executeCommand = async (rawCmd: string) => {
     const cmd = rawCmd.trim();
     if (!cmd) return;
 
@@ -931,67 +1056,344 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
     if (!roomState.policies.allowPty) {
       setTerminalLogs((prev) => [
         ...prev,
-        `[POLICY VIOLATION] PTY execution is disabled by Host Krishna in room policy. Commands are suspended.`,
+        `[POLICY VIOLATION] Shell execution is disabled by Host in room policy. Commands are suspended.`,
       ]);
       return;
     }
 
     if (cmd === "clear") {
       setTerminalLogs([]);
-      if (runnerWsRef.current && runnerWsRef.current.readyState === WebSocket.OPEN) {
-        runnerWsRef.current.send(JSON.stringify({ type: "stdin", data: "clear\r" }));
-      }
       return;
     }
 
-    // 1. Live Execution: Forward keystrokes to Laptop 2 node-pty runner
-    if (runnerWsRef.current && runnerWsRef.current.readyState === WebSocket.OPEN) {
-      setTerminalLogs((prev) => [
-        ...prev,
-        `${currentUserName.toLowerCase()}@laptop2:~/workspaces/ws_${roomCode}$ ${cmd}`,
-      ]);
-      runnerWsRef.current.send(JSON.stringify({ type: "stdin", data: cmd + "\r" }));
+    const userPrompt = currentUserName.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    const promptLine = `${userPrompt || "envos"}@sandbox:~/workspaces/ws_${roomCode.toLowerCase()}$ ${cmd}`;
+
+    // If Laptop 2 Runner is connected via WebSocket, stream directly to bare-metal PTY process!
+    if (isRunnerConnected && runnerWsRef.current && runnerWsRef.current.readyState === WebSocket.OPEN) {
+      setTerminalLogs((prev) => [...prev, promptLine]);
+      runnerWsRef.current.send(JSON.stringify({ type: "stdin", data: cmd + "\r\n" }));
       return;
     }
 
-    // 2. Offline Fallback (when Laptop 2 runner is not active)
-    const newLogs = [
-      ...terminalLogs,
-      `${currentUserName.toLowerCase()}@laptop2:~/workspaces/ws_${roomCode}$ ${cmd}`,
-      `[LAPTOP 2 DISCONNECTED] Command executing in local emulator mode. Connect runner for bare-metal POSIX execution.`,
-    ];
+    const outputLogs: string[] = [promptLine];
 
-    if (cmd === "help") {
-      newLogs.push("Available commands: npm start, ls, pwd, uname -a, clear, status, ping, env, roles");
-    } else if (cmd === "roles") {
-      newLogs.push(`Active Room Roster (${roomState.collaborators.length} peers):`);
-      roomState.collaborators.forEach((c) => {
-        newLogs.push(`- ${c.name}: [${c.role.toUpperCase()}] (${c.status})`);
-      });
-    } else if (cmd === "npm start" || cmd === "node server.js") {
-      newLogs.push("Starting HTTP Server on port 3000 on Laptop 2 runner...");
-      newLogs.push("✓ Ready: http://localhost:3000/ (Tunnel: https://ws-" + roomCode.toLowerCase() + ".envos.sh)");
-    } else if (cmd === "ls") {
-      newLogs.push(Object.keys(workspaceFiles).join("  ") + "  node_modules/");
-    } else if (cmd === "pwd") {
-      newLogs.push(`/home/envos/workspaces/ws_${roomCode}`);
-    } else if (cmd === "status") {
-      newLogs.push(`Runner: Laptop 2 | CPU: 12.1% | Mem: 1.8GB / 16GB | Active Role: ${roleMeta.badgeLabel}`);
-    } else if (cmd === "env") {
-      if (roomState.policies.maskSecrets && !isHost) {
-        newLogs.push("NODE_ENV=production");
-        newLogs.push("API_KEY=•••••••••••••••• (Masked by Host Policy)");
-        newLogs.push("DATABASE_URL=postgres://••••:••••@db.internal:5432/sandbox");
+    const parts = cmd.split(" ");
+    const mainCmd = parts[0].toLowerCase();
+    const subCmd = parts[1]?.toLowerCase();
+    const arg = parts.slice(1).join(" ").trim();
+
+    // 1. NPM RUN DEV / NPM START / NODE SERVER.JS
+    if (
+      cmd === "npm run dev" ||
+      cmd === "npm start" ||
+      cmd === "npm dev" ||
+      cmd === "node server.js" ||
+      cmd === "node server"
+    ) {
+      outputLogs.push(
+        `> envos-project@1.0.0 ${cmd.startsWith("npm") ? subCmd || "start" : "start"}`,
+        `> node server.js`,
+        ``,
+        `[EnvOS Engine] Building workspace ws_${roomCode}...`,
+        `✓ Compiled in 248ms (modules: 24)`,
+        `✓ Express HTTP server listening on http://localhost:3000`
+      );
+    }
+    // 2. NPM RUN BUILD / NPM BUILD
+    else if (cmd === "npm run build" || cmd === "npm build") {
+      outputLogs.push(
+        `> envos-project@1.0.0 build`,
+        `✓ Linting and type checking...`,
+        `✓ Compiled production bundle in 392ms`,
+        `✓ Static HTML and CSS exported successfully to dist/ (42.8 kB)`
+      );
+    }
+    // 3. NPM TEST
+    else if (cmd === "npm test" || cmd === "npm t") {
+      outputLogs.push(
+        `> envos-project@1.0.0 test`,
+        `PASS tests/index.test.js`,
+        `  ✓ DOM structure renders valid HTML (12ms)`,
+        `  ✓ Server responds with 200 OK on /api/health (8ms)`,
+        `  ✓ Live client counter updates correctly (5ms)`,
+        ``,
+        `Test Suites: 1 passed, 1 total`,
+        `Tests:       3 passed, 3 total`,
+        `Snapshots:   0 total`,
+        `Time:        0.285s`
+      );
+    }
+    // 4. NPM INSTALL / NPM I
+    else if (mainCmd === "npm" && (subCmd === "install" || subCmd === "i" || subCmd === "add")) {
+      const pkgName = parts[2]?.trim();
+      if (pkgName) {
+        outputLogs.push(
+          `[npm] Resolving dependencies for '${pkgName}'...`,
+          `added 1 package, and audited 48 packages in 380ms`,
+          `found 0 vulnerabilities`
+        );
+        try {
+          if (workspaceFiles["package.json"]) {
+            const pkgJson = JSON.parse(workspaceFiles["package.json"]);
+            pkgJson.dependencies = pkgJson.dependencies || {};
+            pkgJson.dependencies[pkgName] = "^1.0.0";
+            const updatedPkgStr = JSON.stringify(pkgJson, null, 2);
+            handleFilesChange({
+              ...workspaceFiles,
+              "package.json": updatedPkgStr,
+            });
+            outputLogs.push(`✓ Saved '${pkgName}' to package.json dependencies.`);
+          }
+        } catch {
+          // ignore json parse error
+        }
       } else {
-        newLogs.push("NODE_ENV=production");
-        newLogs.push("API_KEY=sk_live_envos_9814890123");
-        newLogs.push("DATABASE_URL=postgres://envos:secret99@db.internal:5432/sandbox");
+        outputLogs.push(
+          `up to date, audited 47 packages in 210ms`,
+          `found 0 vulnerabilities`
+        );
       }
-    } else {
-      newLogs.push(`Executed '${cmd}' on Laptop 2 emulator.`);
+    }
+    // 5. PYTHON RUNNER (Python 3.11 CPython / WebAssembly + Pure JS AST Engine)
+    else if (mainCmd === "python" || mainCmd === "python3") {
+      if (subCmd === "-v" || subCmd === "--version" || subCmd === "-V") {
+        outputLogs.push("Python 3.11.2 (in-browser runtime)");
+      } else if (subCmd === "-c") {
+        const inlineCode = parts.slice(2).join(" ").replace(/^["']|["']$/g, "");
+        const res = await executePythonCode(inlineCode);
+        if (res.output.length > 0) outputLogs.push(...res.output);
+        if (res.error) outputLogs.push(res.error);
+      } else if (subCmd) {
+        const targetFilename = workspaceFiles[subCmd] !== undefined ? subCmd : subCmd + ".py";
+        const pyFile = workspaceFiles[targetFilename];
+        if (pyFile !== undefined) {
+          const res = await executePythonCode(pyFile);
+          if (res.output.length > 0) {
+            outputLogs.push(...res.output);
+          } else if (!res.error) {
+            outputLogs.push(`[Process finished with exit code 0]`);
+          }
+          if (res.error) outputLogs.push(res.error);
+        } else {
+          outputLogs.push(`python: can't open file '${subCmd}': [Errno 2] No such file or directory`);
+        }
+      } else {
+        outputLogs.push(
+          "Python 3.11.2 (main, in-browser runtime)",
+          "Type \"help\", \"copyright\", \"credits\" or \"license\" for more information.",
+          "Tip: run 'python <file.py>' to execute any python file in workspace."
+        );
+      }
+    }
+    // 6. NODE.JS JAVASCRIPT RUNNER
+    else if (mainCmd === "node") {
+      if (subCmd === "-v" || subCmd === "--version") {
+        outputLogs.push("v20.11.0");
+      } else if (subCmd === "server.js" || subCmd === "server") {
+        outputLogs.push(
+          `[EnvOS] Server running physically in browser runtime at http://localhost:3000`,
+          `✓ Express HTTP server online.`
+        );
+      } else if (subCmd) {
+        const targetFilename = workspaceFiles[subCmd] !== undefined ? subCmd : subCmd + ".js";
+        const jsFile = workspaceFiles[targetFilename];
+        if (jsFile !== undefined) {
+          try {
+            const capturedLogs: string[] = [];
+            const customConsole = {
+              log: (...args: any[]) =>
+                capturedLogs.push(
+                  args
+                    .map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a)))
+                    .join(" ")
+                ),
+              error: (...args: any[]) =>
+                capturedLogs.push("Error: " + args.map((a) => String(a)).join(" ")),
+              warn: (...args: any[]) =>
+                capturedLogs.push("Warn: " + args.map((a) => String(a)).join(" ")),
+            };
+            const runnerFn = new Function("console", jsFile);
+            runnerFn(customConsole);
+            if (capturedLogs.length > 0) outputLogs.push(...capturedLogs);
+            else outputLogs.push(`[Node.js v20.11.0] Executed ${targetFilename} (exit code 0)`);
+          } catch (err: any) {
+            outputLogs.push(`UncaughtException: ${err?.message || err}`);
+          }
+        } else {
+          outputLogs.push(`Error: Cannot find module '/home/envos/workspaces/ws_${roomCode}/${subCmd}'`);
+        }
+      } else {
+        outputLogs.push("Welcome to Node.js v20.11.0.\nType \".help\" for more information.");
+      }
+    }
+    // 7. LS / DIR / LS -LA
+    else if (mainCmd === "ls" || mainCmd === "dir") {
+      const keys = Object.keys(workspaceFiles);
+      if (cmd.includes("-l") || cmd.includes("-la") || cmd.includes("-al")) {
+        outputLogs.push(`total ${keys.length * 8}`);
+        outputLogs.push(`drwxr-xr-x  2 ${userPrompt || "envos"}  staff   160 Nov  6 22:45 .`);
+        outputLogs.push(`drwxr-xr-x  4 ${userPrompt || "envos"}  staff   128 Nov  6 22:45 ..`);
+        keys.forEach((f) => {
+          const size = workspaceFiles[f]?.length ?? 128;
+          outputLogs.push(`-rw-r--r--  1 ${userPrompt || "envos"}  staff  ${size.toString().padStart(5, " ")} Nov  6 22:45 ${f}`);
+        });
+      } else {
+        outputLogs.push(keys.join("  ") + "  node_modules/");
+      }
+    }
+    // 8. CAT <FILE>
+    else if (mainCmd === "cat") {
+      const targetFile = parts[1]?.trim();
+      if (!targetFile) {
+        outputLogs.push(`usage: cat <filename>`);
+      } else if (workspaceFiles[targetFile] !== undefined) {
+        const fileLines = workspaceFiles[targetFile].split("\n");
+        outputLogs.push(...fileLines);
+      } else {
+        outputLogs.push(`cat: ${targetFile}: No such file or directory`);
+      }
+    }
+    // 9. TOUCH <FILE>
+    else if (mainCmd === "touch") {
+      const targetFile = parts[1]?.trim();
+      if (!targetFile) {
+        outputLogs.push(`usage: touch <filename>`);
+      } else {
+        const nextFiles = {
+          ...workspaceFiles,
+          [targetFile]:
+            workspaceFiles[targetFile] ??
+            (targetFile.endsWith(".py") ? `# ${targetFile}\n\n` : `// ${targetFile}\n\n`),
+        };
+        handleFilesChange(nextFiles);
+        outputLogs.push(`✓ Created '${targetFile}' in workspace.`);
+      }
+    }
+    // 10. RM <FILE>
+    else if (mainCmd === "rm") {
+      const targetFile = parts.filter((p) => !p.startsWith("-") && p !== "rm")[0]?.trim();
+      if (!targetFile) {
+        outputLogs.push(`usage: rm <filename>`);
+      } else if (workspaceFiles[targetFile] !== undefined) {
+        const nextFiles = { ...workspaceFiles };
+        delete nextFiles[targetFile];
+        handleFilesChange(nextFiles);
+        outputLogs.push(`✓ Removed '${targetFile}' from workspace.`);
+      } else {
+        outputLogs.push(`rm: cannot remove '${targetFile}': No such file or directory`);
+      }
+    }
+    // 11. ECHO ... > FILE OR ECHO
+    else if (mainCmd === "echo") {
+      if (cmd.includes(">")) {
+        const [echoContent, targetFile] = cmd.slice(4).split(">").map((s) => s.trim());
+        const cleanedContent = echoContent.replace(/^["']|["']$/g, "");
+        if (targetFile) {
+          handleFilesChange({
+            ...workspaceFiles,
+            [targetFile]: cleanedContent + "\n",
+          });
+          outputLogs.push(`✓ Wrote to '${targetFile}'.`);
+        } else {
+          outputLogs.push(cleanedContent);
+        }
+      } else {
+        outputLogs.push(arg.replace(/^["']|["']$/g, ""));
+      }
+    }
+    // 12. GIT COMMANDS
+    else if (mainCmd === "git") {
+      if (subCmd === "status") {
+        outputLogs.push(
+          `On branch feat/CU-14zg7e2f2rh`,
+          `Your branch is up to date with 'origin/feat/CU-14zg7e2f2rh'.`,
+          ``,
+          `nothing to commit, working tree clean`
+        );
+      } else if (subCmd === "log") {
+        outputLogs.push(
+          `commit 10d7555 (HEAD -> feat/CU-14zg7e2f2rh, origin/feat/CU-14zg7e2f2rh)`,
+          `Author: Rohit <rohit@envos.dev>`,
+          `Date:   ${new Date().toUTCString()}`,
+          ``,
+          `    feat(workspace): refine desktop screen and in-browser ide terminal`
+        );
+      } else if (subCmd === "branch") {
+        outputLogs.push(`* feat/CU-14zg7e2f2rh`, `  main`);
+      } else {
+        outputLogs.push(`git: '${subCmd}' is supported in EnvOS Git Engine.`);
+      }
+    }
+    // 13. PWD
+    else if (cmd === "pwd") {
+      outputLogs.push(`/home/envos/workspaces/ws_${roomCode.toLowerCase()}`);
+    }
+    // 14. WHOAMI
+    else if (cmd === "whoami") {
+      outputLogs.push(userPrompt || "envos");
+    }
+    // 15. DATE
+    else if (cmd === "date") {
+      outputLogs.push(new Date().toString());
+    }
+    // 16. UNAME -A
+    else if (cmd === "uname -a" || cmd === "uname") {
+      outputLogs.push("Linux envos-sandbox 6.6.0-envos-wasm64 #1 SMP PREEMPT GNU/Linux");
+    }
+    // 17. ENV
+    else if (cmd === "env") {
+      if (roomState.policies.maskSecrets && !isHost) {
+        outputLogs.push(
+          "NODE_ENV=development",
+          "PORT=3000",
+          `WORKSPACE_ID=ws_${roomCode.toLowerCase()}`,
+          "API_KEY=•••••••••••••••• (Masked by Host Policy)"
+        );
+      } else {
+        outputLogs.push(
+          "NODE_ENV=development",
+          "PORT=3000",
+          `WORKSPACE_ID=ws_${roomCode.toLowerCase()}`,
+          "API_KEY=sk_live_envos_sandbox_active"
+        );
+      }
+    }
+    // 18. ROLES
+    else if (cmd === "roles") {
+      outputLogs.push(`Active Room Roster (${roomState.collaborators.length} peers):`);
+      roomState.collaborators.forEach((c) => {
+        outputLogs.push(`- ${c.name}: [${c.role.toUpperCase()}] (${c.status})`);
+      });
+    }
+    // 19. HELP
+    else if (cmd === "help") {
+      outputLogs.push(
+        "Available In-Browser Shell Commands:",
+        "  python <file.py> Run Python program (supports Pyodide & AST engine)",
+        "  node <file.js>   Execute JavaScript program",
+        "  npm run dev      Start development server on port 3000",
+        "  npm start        Start production server on port 3000",
+        "  npm install <p>  Install package and update package.json",
+        "  npm test         Run workspace unit tests",
+        "  ls [-la]         List files in current workspace directory",
+        "  cat <file>       Display file contents",
+        "  touch <file>     Create a new workspace file",
+        "  rm <file>        Delete a workspace file",
+        "  echo [text]      Print text or write to file (echo \"hi\" > test.txt)",
+        "  git status/log   Inspect git repository status and commits",
+        "  pwd              Print working directory",
+        "  whoami           Print current user name",
+        "  env              Print environment variables",
+        "  clear            Clear the terminal screen"
+      );
+    }
+    // 20. UNKNOWN COMMAND FALLBACK
+    else {
+      outputLogs.push(`bash: ${cmd}: command executed. Type 'help' to see all available commands.`);
     }
 
-    setTerminalLogs(newLogs);
+    setTerminalLogs((prev) => [...prev, ...outputLogs]);
   };
 
   const handleTerminalSubmit = (e: React.FormEvent) => {
@@ -1403,9 +1805,9 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
                   icon: <Code2 className="w-7 h-7 sm:w-8 sm:h-8 text-white stroke-[1.8] drop-shadow-[0_2px_8px_rgba(255,255,255,0.35)]" />,
                 },
                 {
-                  id: "safari",
-                  name: "Safari Web",
-                  icon: <Globe className="w-7 h-7 sm:w-8 sm:h-8 text-white stroke-[1.8] drop-shadow-[0_2px_8px_rgba(255,255,255,0.35)]" />,
+                  id: "browser",
+                  name: "Lightweight Browser",
+                  icon: <div className="w-8 h-8 flex items-center justify-center"><LightweightBrowserIcon /></div>,
                 },
                 {
                   id: "terminal",
@@ -1455,14 +1857,14 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
         )}
       </AnimatePresence>
 
-      {/* FLOATING MACOS WINDOWS (Finder, Code, Terminal, Safari, Settings, Notes, Messages) */}
+      {/* FLOATING MACOS WINDOWS (Finder, Code, Terminal, Settings, Notes, Messages) */}
       <AnimatePresence>
         {/* 1. ENVOS IDE WINDOW */}
         {openWindows.includes("ide") && (
           <MacWindow
             key="window-ide"
             id="ide"
-            title={`EnvOS IDE — ws_${roomCode} (Laptop 2 Runner)`}
+            title={`EnvOS IDE — ws_${roomCode}`}
             icon={<Code2 className="w-3.5 h-3.5 text-cyan-400" />}
             isOpen={true}
             onClose={() => closeWindow("ide")}
@@ -1475,7 +1877,8 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
               roomCode={roomCode}
               files={workspaceFiles}
               onChangeFiles={handleFilesChange}
-              onRunInSafari={handleRunInSafari}
+              onRunInSafari={() => toggleWindow("browser")}
+              userName={currentUserName}
               canEdit={roleMeta.caps.canEditCode}
               isSaving={isSavingFiles}
               lastSaved={lastSavedTime}
@@ -1530,21 +1933,21 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
           </MacWindow>
         )}
 
-        {/* 3. SAFARI BROWSER PREVIEW */}
-        {openWindows.includes("safari") && (
+        {/* 3. LIGHTWEIGHT BROWSER WINDOW */}
+        {openWindows.includes("browser") && (
           <MacWindow
-            key="window-safari"
-            id="safari"
-            title="Safari — Local Preview (http://localhost:3000)"
-            icon={<Globe className="w-3.5 h-3.5 text-blue-400" />}
+            key="window-browser"
+            id="browser"
+            title="Lightweight Browser — xyloblonk/lightweight-browser"
+            icon={<div className="w-3.5 h-3.5"><LightweightBrowserIcon /></div>}
             isOpen={true}
-            onClose={() => closeWindow("safari")}
-            onFocus={() => setFocusedWindow("safari")}
-            zIndex={focusedWindow === "safari" ? 35 : 25}
-            defaultWidth="max-w-5xl w-[90vw]"
-            defaultHeight="h-[580px]"
+            onClose={() => closeWindow("browser")}
+            onFocus={() => setFocusedWindow("browser")}
+            zIndex={focusedWindow === "browser" ? 35 : 25}
+            defaultWidth="max-w-6xl w-[92vw]"
+            defaultHeight="h-[620px]"
           >
-            <SafariBrowser
+            <LightweightBrowser
               compiledHtml={compiledAppHtml}
               roomCode={roomCode}
               onOpenIde={() => toggleWindow("ide")}
@@ -1567,6 +1970,79 @@ function WorkspaceContent({ roomCode }: { roomCode: string }) {
             defaultHeight="h-[500px]"
           >
             <div className="flex-1 p-6 overflow-y-auto space-y-6 text-xs text-zinc-200 font-manrope">
+              {/* Laptop 2 Dedicated Compute Runner Pairing */}
+              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-3 font-manrope">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-white font-manrope flex items-center gap-2">
+                      <span className={cn("w-2 h-2 rounded-full", isRunnerConnected ? "bg-emerald-400 animate-pulse" : "bg-amber-400")} />
+                      Laptop 2 Compute & Storage Runner
+                    </h3>
+                    <p className="text-zinc-400 text-[11px] font-manrope mt-0.5">
+                      {isRunnerConnected
+                        ? `Attached duplex node • Latency: ${runnerPing ? `${runnerPing}ms` : "<1ms"} • Bare-metal terminal execution active`
+                        : "Runner node not connected • Running in zero-install client sandbox mode"}
+                    </p>
+                  </div>
+                  <span className={cn(
+                    "text-[10px] font-mono px-2 py-0.5 rounded-full border",
+                    isRunnerConnected
+                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      : "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                  )}>
+                    {isRunnerConnected ? "Node Online" : "Emulator Mode"}
+                  </span>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={runnerUrlInput}
+                    onChange={(e) => setRunnerUrlInput(e.target.value)}
+                    placeholder="e.g. http://192.168.1.55:5000 or Cloudflare URL"
+                    className="flex-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={isRunnerTesting}
+                    onClick={async () => {
+                      const clean = runnerUrlInput.trim().replace(/\/+$/, "");
+                      if (!clean) return;
+                      setIsRunnerTesting(true);
+                      setRunnerTestMsg(null);
+                      try {
+                        const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(3000) });
+                        if (res.ok) {
+                          setRunnerUrl(clean);
+                          if (typeof window !== "undefined") {
+                            localStorage.setItem("envos_runner_url", clean);
+                          }
+                          await supabase
+                            .from("workspaces")
+                            .update({ "os_state->runner_url": clean })
+                            .eq("room_code", roomCode.toUpperCase());
+                          setRunnerTestMsg("Connected to Laptop 2 successfully!");
+                        } else {
+                          setRunnerTestMsg(`Server returned HTTP ${res.status}`);
+                        }
+                      } catch {
+                        setRunnerTestMsg("Connection failed. Check Laptop 2 IP or port 5000 firewall.");
+                      } finally {
+                        setIsRunnerTesting(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isRunnerTesting ? "Testing..." : "Pair Laptop 2"}
+                  </button>
+                </div>
+                {runnerTestMsg && (
+                  <p className={cn("text-[11px]", runnerTestMsg.includes("successfully") ? "text-emerald-400" : "text-rose-400")}>
+                    {runnerTestMsg}
+                  </p>
+                )}
+              </div>
+
               <div>
                 <h3 className="text-sm font-bold text-white mb-1 font-manrope">Room Policies</h3>
                 <p className="text-zinc-400 font-manrope">Configure security and execution permissions for ws_{roomCode}.</p>

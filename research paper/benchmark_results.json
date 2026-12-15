@@ -1,0 +1,155 @@
+{
+  "timestamp": "2026-12-14T12:13:44.679Z",
+  "environment": {
+    "nodeVersion": "v22.14.0",
+    "platform": "win32",
+    "arch": "x64",
+    "webUrl": "http://localhost:3000",
+    "runnerUrl": "http://localhost:5000"
+  },
+  "experiments": {
+    "workspaceCreateJoin": {
+      "trials": 5,
+      "createMs": {
+        "count": 0,
+        "min": null,
+        "mean": null,
+        "p95": null,
+        "max": null
+      },
+      "joinLookupMs": {
+        "count": 0,
+        "min": null,
+        "mean": null,
+        "p95": null,
+        "max": null
+      }
+    },
+    "filePersistenceAndIsolation": {
+      "hydrationByCount": [
+        {
+          "fileCount": 1,
+          "upsertMs": null,
+          "cloudFetchMs": 144.39,
+          "returnedRows": 0
+        },
+        {
+          "fileCount": 5,
+          "upsertMs": null,
+          "cloudFetchMs": 203.68,
+          "returnedRows": 0
+        },
+        {
+          "fileCount": 10,
+          "upsertMs": null,
+          "cloudFetchMs": 167.78,
+          "returnedRows": 0
+        },
+        {
+          "fileCount": 20,
+          "upsertMs": null,
+          "cloudFetchMs": 196.9,
+          "returnedRows": 0
+        }
+      ],
+      "isolationTest": {
+        "roomA": "BENCH_24741_0",
+        "roomB": "BENCH_25752_1",
+        "roomBLeakedRows": 0,
+        "isolated": true
+      }
+    },
+    "realtimeScaling": [
+      {
+        "participantCount": 2,
+        "messagesSent": 5,
+        "expectedDeliveries": 5,
+        "actualDeliveries": 5,
+        "deliveryRatePct": 100,
+        "latencyMs": {
+          "count": 5,
+          "min": 21.14,
+          "mean": 24.03,
+          "p95": 25.6,
+          "max": 25.78
+        },
+        "reconnectMs": null
+      },
+      {
+        "participantCount": 5,
+        "messagesSent": 5,
+        "expectedDeliveries": 20,
+        "actualDeliveries": 20,
+        "deliveryRatePct": 100,
+        "latencyMs": {
+          "count": 20,
+          "min": 22.2,
+          "mean": 25.06,
+          "p95": 29.93,
+          "max": 30.67
+        },
+        "reconnectMs": 27
+      },
+      {
+        "participantCount": 10,
+        "messagesSent": 5,
+        "expectedDeliveries": 45,
+        "actualDeliveries": 45,
+        "deliveryRatePct": 100,
+        "latencyMs": {
+          "count": 45,
+          "min": 20.98,
+          "mean": 28.57,
+          "p95": 31.14,
+          "max": 141.2
+        },
+        "reconnectMs": null
+      },
+      {
+        "participantCount": 20,
+        "messagesSent": 5,
+        "expectedDeliveries": 95,
+        "actualDeliveries": 95,
+        "deliveryRatePct": 100,
+        "latencyMs": {
+          "count": 95,
+          "min": 21.27,
+          "mean": 25.27,
+          "p95": 28.12,
+          "max": 33
+        },
+        "reconnectMs": null
+      }
+    ],
+    "webRoutes": [
+      {
+        "route": "/",
+        "status": 200,
+        "latencyMs": 1167.04
+      },
+      {
+        "route": "/login",
+        "status": 200,
+        "latencyMs": 339.35
+      },
+      {
+        "route": "/dashboard",
+        "status": 200,
+        "latencyMs": 273.19
+      },
+      {
+        "route": "/join/BENCH01",
+        "status": 200,
+        "latencyMs": 1912.32
+      },
+      {
+        "route": "/workspace/BENCH01",
+        "status": 200,
+        "latencyMs": 1764.53
+      }
+    ],
+    "runner": {
+      "online": false
+    }
+  }
+}

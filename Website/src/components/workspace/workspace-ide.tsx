@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   Play,
   RotateCcw,
@@ -36,7 +36,10 @@ import {
   HelpCircle,
   Hash,
   FileJson,
-  FileSpreadsheet,
+  Download,
+  WrapText,
+  ExternalLink,
+  Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -44,339 +47,113 @@ export interface WorkspaceFiles {
   [fileName: string]: string;
 }
 
-export const INITIAL_WORKSPACE_FILES: WorkspaceFiles = {
-  "index.html": `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EnvOS Live Application</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <div class="container">
-    <div class="card">
-      <div class="badge">
-        <span class="dot"></span>
-        <span>ENVOS KERNEL v2.4 • RUNNER ONLINE</span>
-      </div>
-      
-      <h1>🪐 EnvOS Cloud Web App</h1>
-      <p class="subtitle">
-        Collaborative sandbox running directly on physical compute runner <strong>Laptop 2</strong>.
-      </p>
+// Clean, completely fresh starter workspace (zero pre-populated files)
+export const INITIAL_WORKSPACE_FILES: WorkspaceFiles = {};
 
-      <div class="stats-row">
-        <div class="stat-pill">
-          <span class="label">PORT</span>
-          <span class="value">3000</span>
-        </div>
-        <div class="stat-pill">
-          <span class="label">LATENCY</span>
-          <span class="value">3.2 ms</span>
-        </div>
-        <div class="stat-pill">
-          <span class="label">STORAGE</span>
-          <span class="value">Laptop 2 SSD</span>
-        </div>
-      </div>
+// VS Code Dark+ Syntax Tokenizer
+function highlightCode(code: string, fileName: string): string {
+  const isPython = fileName.endsWith(".py");
+  const isJs = fileName.endsWith(".js") || fileName.endsWith(".ts");
+  const isJson = fileName.endsWith(".json");
 
-      <div class="interactive-box">
-        <button id="counterBtn" class="primary-btn" onclick="handleCounter()">
-          <span>⚡ Live Counter:</span>
-          <span id="clickCount" class="counter-badge">0</span>
-        </button>
-        <button id="greetBtn" class="secondary-btn" onclick="sendGreeting()">
-          <span>👋 Ping Cloud Shell</span>
-        </button>
-      </div>
+  const escapeHtml = (str: string) =>
+    str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-      <div id="outputLog" class="output-console">
-        <div class="log-line text-cyan">➜ Connected to ws_room localhost:3000</div>
-        <div class="log-line text-emerald">✓ Express HTTP runtime operational on Laptop 2</div>
-      </div>
-    </div>
-  </div>
+  const lines = code.split("\n");
 
-  <script src="app.js"></script>
-</body>
-</html>`,
+  const highlightedLines = lines.map((line) => {
+    if (!line) return " ";
+    const escaped = escapeHtml(line);
 
-  "style.css": `/* Modern Dark Liquid-Glass Theme for EnvOS Apps */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+    // Comments
+    if (isPython) {
+      if (escaped.includes("#")) {
+        const idx = escaped.indexOf("#");
+        const before = escaped.slice(0, idx);
+        const comment = escaped.slice(idx);
+        return (
+          highlightTokens(before, "py") +
+          `<span style="color:#6a9955;font-style:italic">${comment}</span>`
+        );
+      }
+      return highlightTokens(escaped, "py");
+    }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  background: radial-gradient(circle at 50% 20%, #111827 0%, #030712 100%);
-  color: #f3f4f6;
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
+    if (isJs) {
+      if (escaped.includes("//")) {
+        const idx = escaped.indexOf("//");
+        const before = escaped.slice(0, idx);
+        const comment = escaped.slice(idx);
+        return (
+          highlightTokens(before, "js") +
+          `<span style="color:#6a9955;font-style:italic">${comment}</span>`
+        );
+      }
+      return highlightTokens(escaped, "js");
+    }
 
-.container {
-  width: 100%;
-  max-width: 580px;
-}
+    if (isJson) {
+      let res = escaped.replace(
+        /(&quot;|")([^"&]+)(&quot;|")\s*:/g,
+        `<span style="color:#9cdcfe">"$2"</span>:`
+      );
+      res = res.replace(
+        /:\s*(&quot;|")([^"&]+)(&quot;|")/g,
+        `: <span style="color:#ce9178">"$2"</span>`
+      );
+      res = res.replace(/\b(-?\d+(\.\d+)?)\b/g, `<span style="color:#b5cea8">$1</span>`);
+      res = res.replace(/\b(true|false|null)\b/g, `<span style="color:#569cd6">$1</span>`);
+      return res;
+    }
 
-.card {
-  background: rgba(17, 24, 39, 0.75);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 24px;
-  padding: 36px 32px;
-  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 40px rgba(56, 189, 248, 0.08);
-  text-align: center;
-  transition: all 0.3s ease;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: #38bdf8;
-  margin-bottom: 20px;
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: #34d399;
-  box-shadow: 0 0 8px #34d399;
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.85); }
-}
-
-h1 {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  background: linear-gradient(135deg, #ffffff 30%, #38bdf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  margin-bottom: 10px;
-}
-
-.subtitle {
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: #9ca3af;
-  margin-bottom: 24px;
-}
-
-.subtitle strong {
-  color: #38bdf8;
-}
-
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-bottom: 28px;
-}
-
-.stat-pill {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.stat-pill .label {
-  font-size: 10px;
-  color: #6b7280;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
-.stat-pill .value {
-  font-size: 13px;
-  color: #e5e7eb;
-  font-weight: 700;
-  font-family: monospace;
-}
-
-.interactive-box {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  margin-bottom: 24px;
-}
-
-.primary-btn {
-  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-  color: white;
-  border: none;
-  border-radius: 12px;
-  padding: 12px 22px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.35);
-  transition: all 0.2s ease;
-}
-
-.primary-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 22px rgba(2, 132, 199, 0.5);
-}
-
-.counter-badge {
-  background: rgba(255, 255, 255, 0.25);
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-family: monospace;
-  font-weight: 700;
-}
-
-.secondary-btn {
-  background: rgba(255, 255, 255, 0.05);
-  color: #e5e7eb;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  padding: 12px 18px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.secondary-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-2px);
-}
-
-.output-console {
-  background: #030712;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px 16px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.6;
-  text-align: left;
-  max-height: 120px;
-  overflow-y: auto;
-}
-
-.log-line {
-  margin-bottom: 2px;
-}
-
-.text-cyan { color: #38bdf8; }
-.text-emerald { color: #34d399; }
-`,
-
-  "app.js": `// Interactive Client Script
-let count = 0;
-
-function handleCounter() {
-  count++;
-  const badge = document.getElementById('clickCount');
-  if (badge) {
-    badge.innerText = count;
-  }
-  log('⚡ Counter bumped: ' + count, 'text-cyan');
-}
-
-function sendGreeting() {
-  log('👋 Ping sent to Laptop 2 Compute Node at ' + new Date().toLocaleTimeString(), 'text-emerald');
-}
-
-function log(msg, colorClass) {
-  const consoleEl = document.getElementById('outputLog');
-  if (consoleEl) {
-    const line = document.createElement('div');
-    line.className = 'log-line ' + (colorClass || 'text-cyan');
-    line.innerText = '➜ ' + msg;
-    consoleEl.appendChild(line);
-    consoleEl.scrollTop = consoleEl.scrollHeight;
-  }
-}
-
-console.log('[EnvOS Live Preview] JavaScript runtime ready.');
-`,
-
-  "server.js": `// Express HTTP Server running on Laptop 2
-const express = require('express');
-const app = express();
-const PORT = process.env.PORT || 3000;
-
-app.use(express.static('.'));
-
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
-    runner: 'Laptop 2 Physical Compute Node',
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString()
+    return highlightTokens(escaped, "general");
   });
-});
 
-app.listen(PORT, () => {
-  console.log(\`[EnvOS] Server running physically on Laptop 2 at http://localhost:\${PORT}\`);
-});
-`,
-
-  "package.json": `{
-  "name": "envos-project",
-  "version": "1.0.0",
-  "description": "Collaborative project running on EnvOS Laptop 2 Runner",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "echo \\"Error: no test specified\\" && exit 1"
-  },
-  "dependencies": {
-    "express": "^4.19.2",
-    "ws": "^8.17.0"
-  }
+  return highlightedLines.join("\n");
 }
-`,
 
-  "README.md": `# EnvOS Workspace Code Studio
+function highlightTokens(line: string, lang: string): string {
+  // Strings
+  let res = line.replace(
+    /(&quot;|'|")([^"'\n]*)(&quot;|'|")/g,
+    `<span style="color:#ce9178">"$2"</span>`
+  );
 
-Welcome to your collaborative cloud workspace running directly on **Laptop 2**!
+  if (lang === "py") {
+    res = res.replace(
+      /\b(def|class|import|from|as|return|if|elif|else|for|while|break|continue|in|is|not|and|or|try|except|finally|raise|with|lambda|yield|pass|async|await|global|nonlocal)\b/g,
+      `<span style="color:#c586c0;font-weight:600">$1</span>`
+    );
+    res = res.replace(
+      /\b(print|len|range|str|int|float|list|dict|set|tuple|sum|max|min|abs|round|type|input|open)\b(?=\s*\()/g,
+      `<span style="color:#dcdcaa">$1</span>`
+    );
+    res = res.replace(
+      /\b(True|False|None)\b/g,
+      `<span style="color:#569cd6;font-weight:600">$1</span>`
+    );
+  } else if (lang === "js") {
+    res = res.replace(
+      /\b(const|let|var|function|return|if|else|for|while|switch|case|break|continue|import|export|from|default|class|extends|new|this|typeof|async|await|try|catch|finally)\b/g,
+      `<span style="color:#569cd6;font-weight:600">$1</span>`
+    );
+    res = res.replace(
+      /\b(console|log|error|warn|document|window|Math|JSON|Promise|setTimeout|setInterval)\b/g,
+      `<span style="color:#4ec9b0">$1</span>`
+    );
+    res = res.replace(/\b(true|false|null|undefined)\b/g, `<span style="color:#569cd6">$1</span>`);
+  }
 
-### Features
-- **Physical Execution**: All commands and files execute on Laptop 2's physical SSD and RAM.
-- **Integrated Terminal**: Embedded at the bottom of the IDE with real-time duplex stream.
-- **Safari Live Preview**: Instant testing on port 3000 with real-time reload.
-`
-};
+  res = res.replace(/\b(\d+(\.\d+)?)\b/g, `<span style="color:#b5cea8">$1</span>`);
+  return res;
+}
 
 interface WorkspaceIdeProps {
   roomCode: string;
   files: WorkspaceFiles;
   onChangeFiles: (files: WorkspaceFiles) => void;
-  onRunInSafari: () => void;
+  onRunInSafari?: () => void;
+  userName?: string;
   terminalLogs?: string[];
   onTerminalSubmit?: (cmd: string) => void;
   isRunnerConnected?: boolean;
@@ -391,6 +168,7 @@ export function WorkspaceIde({
   files,
   onChangeFiles,
   onRunInSafari,
+  userName = "envos",
   terminalLogs = [],
   onTerminalSubmit,
   isRunnerConnected = true,
@@ -400,48 +178,125 @@ export function WorkspaceIde({
   lastSaved = null,
 }: WorkspaceIdeProps) {
   const fileKeys = Object.keys(files);
-  const [activeFile, setActiveFile] = useState<string>("index.html");
-  const [openTabs, setOpenTabs] = useState<string[]>([
-    "index.html",
-    "style.css",
-    "app.js",
-    "server.js",
-  ]);
+  const defaultFile = fileKeys[0] || "";
+
+  // Restore openTabs and activeFile from localStorage if available
+  const [activeFile, setActiveFile] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(`envos_active_file_${roomCode.toUpperCase()}`);
+      if (saved && files[saved] !== undefined) return saved;
+    }
+    return defaultFile;
+  });
+
+  const [openTabs, setOpenTabs] = useState<string[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`envos_open_tabs_${roomCode.toUpperCase()}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const valid = parsed.filter((t: string) => files[t] !== undefined);
+            if (valid.length > 0) return valid;
+          }
+        }
+      } catch {}
+    }
+    return defaultFile ? [defaultFile] : [];
+  });
+
+  // Persist activeFile & openTabs across browser reloads
+  useEffect(() => {
+    if (typeof window !== "undefined" && activeFile) {
+      localStorage.setItem(`envos_active_file_${roomCode.toUpperCase()}`, activeFile);
+    }
+  }, [activeFile, roomCode]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`envos_open_tabs_${roomCode.toUpperCase()}`, JSON.stringify(openTabs));
+    }
+  }, [openTabs, roomCode]);
+
+  // Sync active file if current file was deleted
+  useEffect(() => {
+    if (!files[activeFile] && fileKeys.length > 0) {
+      setActiveFile(fileKeys[0]);
+      if (!openTabs.includes(fileKeys[0])) {
+        setOpenTabs([fileKeys[0]]);
+      }
+    }
+  }, [files, activeFile, fileKeys, openTabs]);
 
   // Sidebar navigation state (Explorer vs Search vs Git)
   const [activeSidebarNav, setActiveSidebarNav] = useState<"explorer" | "search" | "git">("explorer");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // Bottom Terminal Panel State (VS Code layout matching Image 1)
+  // Bottom Terminal Panel State
   const [isBottomPanelOpen, setIsBottomPanelOpen] = useState(true);
   const [bottomTab, setBottomTab] = useState<"terminal" | "problems" | "output" | "debug">("terminal");
   const [terminalInputVal, setTerminalInputVal] = useState("");
   const terminalScrollRef = useRef<HTMLDivElement>(null);
 
-  // New file/folder state
+  // Code Section Scrolling & Word Wrap State
+  const [wordWrap, setWordWrap] = useState(false);
+
+  // New file state
   const [isAddingFile, setIsAddingFile] = useState(false);
   const [newFileName, setNewFileName] = useState("");
+
+  // Inline File Rename State (Triggered on double-click, F2, or Pencil button)
+  const [editingFile, setEditingFile] = useState<{
+    name: string;
+    source: "explorer" | "tab";
+  } | null>(null);
+  const [renameInputVal, setRenameInputVal] = useState<string>("");
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameStartTimeRef = useRef<number>(0);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
-  const [copied, setCopied] = useState(false);
   const [justRan, setJustRan] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
+  // GitHub Pull / Clone State
+  const [showGitCloneModal, setShowGitCloneModal] = useState(false);
+  const [gitCloneUrl, setGitCloneUrl] = useState("");
+  const [gitCloneBranch, setGitCloneBranch] = useState("");
+  const [isCloning, setIsCloning] = useState(false);
+  const [cloneError, setCloneError] = useState<string | null>(null);
+  const [cloneNotification, setCloneNotification] = useState<string | null>(null);
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lineNumbersRef = useRef<HTMLDivElement>(null);
+  const preRef = useRef<HTMLPreElement>(null);
 
   const currentContent = files[activeFile] ?? "";
 
-  // Auto-scroll terminal when new logs arrive
+  // Auto-scroll terminal
   useEffect(() => {
     if (terminalScrollRef.current) {
       terminalScrollRef.current.scrollTop = terminalScrollRef.current.scrollHeight;
     }
   }, [terminalLogs]);
 
-  // Synchronize scroll between line numbers gutter and textarea
+  // Synchronize scroll between line numbers gutter, pre highlight layer, and textarea
   const handleScroll = (e: React.UIEvent<HTMLTextAreaElement>) => {
+    const { scrollTop, scrollLeft } = e.currentTarget;
     if (lineNumbersRef.current) {
-      lineNumbersRef.current.scrollTop = e.currentTarget.scrollTop;
+      lineNumbersRef.current.scrollTop = scrollTop;
+    }
+    if (preRef.current) {
+      preRef.current.scrollTop = scrollTop;
+      preRef.current.scrollLeft = scrollLeft;
+    }
+  };
+
+  // Dedicated mouse wheel handler ensuring mouse scrolling always operates reliably
+  const handleEditorWheel = (e: React.WheelEvent) => {
+    if (textareaRef.current) {
+      textareaRef.current.scrollTop += e.deltaY;
+      if (e.deltaX) {
+        textareaRef.current.scrollLeft += e.deltaX;
+      }
     }
   };
 
@@ -456,11 +311,30 @@ export function WorkspaceIde({
     });
   };
 
+  const handleRunCurrentFile = () => {
+    setIsBottomPanelOpen(true);
+    setBottomTab("terminal");
+    if (activeFile.endsWith(".py")) {
+      onTerminalSubmit?.(`python ${activeFile}`);
+    } else if (activeFile.endsWith(".js") || activeFile.endsWith(".ts")) {
+      onTerminalSubmit?.(`node ${activeFile}`);
+    } else {
+      triggerRun();
+    }
+  };
+
   // Tab key & shortcut interception
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Alt+Z toggles word wrap
+    if (e.altKey && (e.key === "z" || e.key === "Z")) {
+      e.preventDefault();
+      setWordWrap(!wordWrap);
+      return;
+    }
+
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
-      triggerRun();
+      handleRunCurrentFile();
       return;
     }
 
@@ -492,7 +366,7 @@ export function WorkspaceIde({
 
   const triggerRun = () => {
     setJustRan(true);
-    onRunInSafari();
+    onRunInSafari?.();
     setTimeout(() => setJustRan(false), 2000);
   };
 
@@ -523,9 +397,19 @@ export function WorkspaceIde({
       return;
     }
 
+    const fileTemplate = trimmed.endsWith(".py")
+      ? `# File: ${trimmed}\n\n`
+      : trimmed.endsWith(".html")
+        ? `<!DOCTYPE html>\n<html>\n<head>\n  <title>${trimmed}</title>\n</head>\n<body>\n  <h1>${trimmed}</h1>\n</body>\n</html>\n`
+        : trimmed.endsWith(".json")
+          ? `{\n  \n}\n`
+          : trimmed.endsWith(".md")
+            ? `# ${trimmed}\n\n`
+            : `// File: ${trimmed}\n\n`;
+
     const updated = {
       ...files,
-      [trimmed]: `// File: ${trimmed}\n\n`,
+      [trimmed]: fileTemplate,
     };
     onChangeFiles(updated);
     setActiveFile(trimmed);
@@ -538,13 +422,151 @@ export function WorkspaceIde({
 
   const handleDeleteFile = (fileToDelete: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (Object.keys(files).length <= 1) return;
     const { [fileToDelete]: _, ...rest } = files;
     onChangeFiles(rest);
     const updatedTabs = openTabs.filter((f) => f !== fileToDelete);
     setOpenTabs(updatedTabs);
     if (activeFile === fileToDelete) {
       setActiveFile(Object.keys(rest)[0] || "");
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // FILE RENAME HANDLERS (Double-click, F2, or Pencil button triggered)
+  // ---------------------------------------------------------------------------
+  const handleStartRename = (
+    fileName: string,
+    source: "explorer" | "tab" = "explorer",
+    e?: React.MouseEvent
+  ) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    renameStartTimeRef.current = Date.now();
+    setEditingFile({ name: fileName, source });
+    setRenameInputVal(fileName);
+  };
+
+  const handleCommitRename = (oldName: string, overrideVal?: string) => {
+    // Ignore blur if triggered within 350ms of entering rename mode (prevents double-click event bleed)
+    if (Date.now() - renameStartTimeRef.current < 350) {
+      return;
+    }
+
+    const valToUse = overrideVal !== undefined ? overrideVal : renameInputVal;
+    const trimmed = valToUse.trim();
+    if (!trimmed || trimmed === oldName) {
+      setEditingFile(null);
+      return;
+    }
+
+    if (files[trimmed] !== undefined && trimmed !== oldName) {
+      // Avoid clobbering existing file
+      setEditingFile(null);
+      return;
+    }
+
+    const content = files[oldName] ?? "";
+    const updatedFiles: WorkspaceFiles = {};
+    for (const [key, val] of Object.entries(files)) {
+      if (key === oldName) {
+        updatedFiles[trimmed] = content;
+      } else {
+        updatedFiles[key] = val;
+      }
+    }
+
+    onChangeFiles(updatedFiles);
+
+    // Update open tabs
+    const nextTabs = openTabs.map((t) => (t === oldName ? trimmed : t));
+    setOpenTabs(nextTabs);
+
+    if (activeFile === oldName) {
+      setActiveFile(trimmed);
+    }
+
+    setEditingFile(null);
+  };
+
+  // Autofocus and select filename (without extension) when entering rename mode
+  useEffect(() => {
+    if (editingFile && renameInputRef.current) {
+      const input = renameInputRef.current;
+      input.focus();
+      const dotIdx = input.value.lastIndexOf(".");
+      if (dotIdx > 0) {
+        input.setSelectionRange(0, dotIdx);
+      } else {
+        input.select();
+      }
+    }
+  }, [editingFile]);
+
+  // Global F2 shortcut to rename current active file
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F2" && activeFile && !editingFile) {
+        e.preventDefault();
+        handleStartRename(activeFile, "explorer");
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, [activeFile, editingFile]);
+
+  // ---------------------------------------------------------------------------
+  // GITHUB PULL / CLONE HANDLER
+  // ---------------------------------------------------------------------------
+  const handleGitClone = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!gitCloneUrl.trim()) return;
+
+    setIsCloning(true);
+    setCloneError(null);
+
+    try {
+      const res = await fetch("/api/git/clone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repoUrl: gitCloneUrl.trim(),
+          branch: gitCloneBranch.trim() || undefined,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to pull repository from GitHub");
+      }
+
+      // Replace workspace files with cloned repository files
+      onChangeFiles(data.files);
+
+      // Open best starter file
+      const clonedKeys = Object.keys(data.files);
+      const starterFile =
+        clonedKeys.find((k) => k.toLowerCase() === "readme.md") ||
+        clonedKeys.find((k) => k.toLowerCase().endsWith(".html")) ||
+        clonedKeys[0] ||
+        "";
+
+      if (starterFile) {
+        setActiveFile(starterFile);
+        setOpenTabs([starterFile]);
+      }
+
+      setShowGitCloneModal(false);
+      setGitCloneUrl("");
+      setGitCloneBranch("");
+      setCloneNotification(`✓ Successfully pulled ${data.count} files from ${data.repo}`);
+      setTimeout(() => setCloneNotification(null), 4000);
+    } catch (err: any) {
+      setCloneError(err?.message || "Failed to clone repository");
+    } finally {
+      setIsCloning(false);
     }
   };
 
@@ -559,8 +581,9 @@ export function WorkspaceIde({
   const lineCount = Math.max(1, currentContent.split("\n").length);
   const lineNumbers = Array.from({ length: lineCount }, (_, i) => i + 1);
 
-  // File icon helper matching modern IDEs
+  // File icon helper
   const getFileIcon = (name: string) => {
+    if (name.endsWith(".py")) return <span className="text-blue-400 font-bold text-[11px]">PY</span>;
     if (name.endsWith(".html")) return <span className="text-orange-400 font-bold text-[11px]">HTML</span>;
     if (name.endsWith(".css")) return <Hash className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
     if (name.endsWith(".js")) return <span className="text-yellow-400 font-bold text-[11px]">JS</span>;
@@ -571,54 +594,41 @@ export function WorkspaceIde({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden font-manrope bg-[#0b0f19] text-zinc-200 select-none">
+    <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden font-manrope bg-[#0b0f19] text-zinc-200 select-none relative">
       {/* ========================================================================= */}
-      {/* 1. IDE TOP TITLE BAR & RUN ACTION (matching Image 1)                      */}
+      {/* 1. IDE TOP TITLE BAR & RUN ACTION                                         */}
       {/* ========================================================================= */}
       <div className="h-8 px-3 bg-[#080b12] border-b border-white/10 flex items-center justify-between text-xs text-zinc-400 select-none">
         <div className="flex items-center gap-2">
           <Code2 className="w-4 h-4 text-cyan-400" />
           <span className="font-semibold text-white tracking-tight">EnvOS Code Studio</span>
-          <span className="text-[11px] text-zinc-500 font-mono">— ws_{roomCode.toLowerCase()} ({activeFile})</span>
+          <span className="text-[11px] text-zinc-500 font-mono">
+            — ws_{roomCode.toLowerCase()} {activeFile ? `(${activeFile})` : "(empty)"}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
-          {justRan && (
-            <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Preview Live in Safari</span>
+          {cloneNotification && (
+            <span className="text-[11px] text-cyan-400 font-semibold flex items-center gap-1 animate-in fade-in">
+              <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{cloneNotification}</span>
             </span>
           )}
 
-          <button
-            type="button"
-            onClick={triggerRun}
-            className="px-2.5 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm hover:scale-[1.02] active:scale-[0.98]"
-            title="Run application and stream to Safari Browser (⌘Enter)"
-          >
-            <Play className="w-3 h-3 fill-emerald-300" />
-            <span>Run in Safari</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsBottomPanelOpen(!isBottomPanelOpen)}
-            className={cn(
-              "p-1 rounded hover:bg-white/10 transition-colors cursor-pointer",
-              isBottomPanelOpen ? "text-cyan-400" : "text-zinc-500 hover:text-white"
-            )}
-            title="Toggle Integrated Terminal"
-          >
-            <PanelBottom className="w-4 h-4" />
-          </button>
+          {justRan && (
+            <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Ran {activeFile}</span>
+            </span>
+          )}
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. MAIN BODY: ACTIVITY BAR + SIDEBAR + EDITOR & TERMINAL (Image 1)        */}
+      {/* 2. MAIN BODY: ACTIVITY BAR + SIDEBAR + SCROLLABLE EDITOR                  */}
       {/* ========================================================================= */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* A. FAR LEFT ACTIVITY BAR (44px) */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* A. FAR LEFT ACTIVITY BAR */}
         <div className="w-11 bg-[#05080f] border-r border-white/10 flex flex-col justify-between items-center py-2 shrink-0">
           <div className="flex flex-col items-center gap-2">
             <button
@@ -682,7 +692,7 @@ export function WorkspaceIde({
                   ? "text-cyan-400 bg-white/10"
                   : "text-zinc-500 hover:text-zinc-200 hover:bg-white/5"
               )}
-              title="Source Control"
+              title="Source Control (Pull / Clone Git)"
             >
               <GitBranch className="w-4 h-4" />
               {activeSidebarNav === "git" && isSidebarOpen && (
@@ -703,7 +713,7 @@ export function WorkspaceIde({
           </div>
         </div>
 
-        {/* B. COLLAPSIBLE SIDEBAR: EXPLORER / SEARCH / GIT (Image 1) */}
+        {/* B. COLLAPSIBLE SIDEBAR */}
         {isSidebarOpen && (
           <div className="w-56 bg-[#070a12] border-r border-white/10 flex flex-col justify-between text-xs select-none shrink-0">
             {activeSidebarNav === "explorer" && (
@@ -724,23 +734,24 @@ export function WorkspaceIde({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        // refresh
-                      }}
+                      onClick={() => setShowGitCloneModal(true)}
                       className="p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                      title="Refresh Explorer"
+                      title="Pull from GitHub"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <Download className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Workspace Folder Node (Image 1 style) */}
+                {/* Workspace Folder Node */}
                 <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 font-mono text-[11.5px]">
                   <div className="px-1.5 py-1 flex items-center gap-1.5 font-semibold text-zinc-300">
                     <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                     <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
                     <span className="text-white truncate">ws_{roomCode.toLowerCase()}</span>
+                    <span className="ml-auto text-[10px] text-zinc-500 font-sans">
+                      ({fileKeys.length})
+                    </span>
                   </div>
 
                   {/* Inline New File Form */}
@@ -761,47 +772,102 @@ export function WorkspaceIde({
                   )}
 
                   {/* File List */}
-                  <div className="pl-4 space-y-0.5">
-                    {fileKeys.map((fileName) => {
-                      const isActive = activeFile === fileName;
-                      return (
-                        <div
-                          key={fileName}
-                          onClick={() => handleSelectFile(fileName)}
-                          className={cn(
-                            "group px-2 py-1 rounded-md flex items-center justify-between transition-colors cursor-pointer",
-                            isActive
-                              ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 font-semibold"
-                              : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
-                          )}
-                        >
-                          <div className="flex items-center gap-2 truncate">
-                            {getFileIcon(fileName)}
-                            <span className="truncate">{fileName}</span>
+                  {fileKeys.length === 0 ? (
+                    <div className="p-4 text-center text-zinc-500 space-y-2">
+                      <p className="text-[11px]">No files in workspace.</p>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddingFile(true)}
+                        className="text-[11px] text-cyan-400 hover:underline block mx-auto cursor-pointer"
+                      >
+                        + Create file
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="pl-4 space-y-0.5">
+                      {fileKeys.map((fileName) => {
+                        const isActive = activeFile === fileName;
+                        const isEditing = editingFile?.name === fileName && editingFile?.source === "explorer";
+                        return (
+                          <div
+                            key={fileName}
+                            onClick={() => !isEditing && handleSelectFile(fileName)}
+                            onDoubleClick={(e) => handleStartRename(fileName, "explorer", e)}
+                            className={cn(
+                              "group px-2 py-1 rounded-md flex items-center justify-between transition-colors cursor-pointer select-none",
+                              isActive
+                                ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 font-semibold"
+                                : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                            )}
+                            title={isEditing ? undefined : "Double-click or click pencil to rename"}
+                          >
+                            <div className="flex items-center gap-2 truncate flex-1 min-w-0 mr-1">
+                              {getFileIcon(isEditing ? renameInputVal : fileName)}
+                              {isEditing ? (
+                                <input
+                                  ref={renameInputRef}
+                                  type="text"
+                                  value={renameInputVal}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onMouseUp={(e) => e.stopPropagation()}
+                                  onDoubleClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setRenameInputVal(e.target.value)}
+                                  onBlur={() => handleCommitRename(fileName)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      handleCommitRename(fileName, renameInputVal);
+                                    } else if (e.key === "Escape") {
+                                      e.preventDefault();
+                                      setEditingFile(null);
+                                    }
+                                  }}
+                                  className="w-full px-1.5 py-0.5 rounded bg-black/90 border border-cyan-400 text-white text-xs font-mono focus:outline-none ring-1 ring-cyan-400/50 shadow-sm"
+                                />
+                              ) : (
+                                <span
+                                  className="truncate"
+                                  onDoubleClick={(e) => handleStartRename(fileName, "explorer", e)}
+                                >
+                                  {fileName}
+                                </span>
+                              )}
+                            </div>
+                            {!isEditing && (
+                              <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 shrink-0 transition-opacity">
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleStartRename(fileName, "explorer", e)}
+                                  className="p-1 rounded hover:bg-cyan-500/20 hover:text-cyan-300 text-zinc-500 hover:text-white transition-all cursor-pointer"
+                                  title="Rename file (or double-click / press F2)"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleDeleteFile(fileName, e)}
+                                  className="p-1 rounded hover:bg-rose-500/20 hover:text-rose-300 text-zinc-500 hover:text-white transition-all cursor-pointer"
+                                  title="Delete file"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          {fileKeys.length > 1 && !["index.html", "server.js"].includes(fileName) && (
-                            <button
-                              type="button"
-                              onClick={(e) => handleDeleteFile(fileName, e)}
-                              className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-500/20 hover:text-rose-300 text-zinc-500 transition-all cursor-pointer"
-                              title="Delete file"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
-                {/* Bottom Runner Node Pill */}
+                {/* Bottom Runtime Pill */}
                 <div className="p-2.5 border-t border-white/10 bg-white/[0.01] flex items-center justify-between text-[11px] font-mono">
                   <div className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-emerald-400">Laptop 2</span>
+                    <span className="text-emerald-400">Sandbox Runtime</span>
                   </div>
-                  <span className="text-zinc-500">{runnerPing ?? 3}ms</span>
+                  <span className="text-zinc-500">Ready</span>
                 </div>
               </div>
             )}
@@ -819,68 +885,154 @@ export function WorkspaceIde({
                   className="w-full px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-white text-xs font-mono focus:outline-none focus:border-cyan-500/50"
                 />
                 <div className="text-[11px] text-zinc-500">
-                  {searchQuery ? `Searching for "${searchQuery}" in ${fileKeys.length} files...` : "Type keyword to find in workspace"}
+                  {searchQuery
+                    ? `Searching for "${searchQuery}" in ${fileKeys.length} files...`
+                    : "Type keyword to find in workspace"}
                 </div>
               </div>
             )}
 
             {activeSidebarNav === "git" && (
-              <div className="p-3 space-y-3">
+              <div className="p-3 space-y-4">
                 <span className="font-bold text-white text-[11px] tracking-wider uppercase block">
                   SOURCE CONTROL
                 </span>
-                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs">
-                  <div className="flex items-center gap-1.5 text-cyan-300 font-mono font-semibold">
+
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-cyan-300 font-mono text-xs font-semibold">
                     <GitBranch className="w-3.5 h-3.5" />
-                    <span>feat/CU-14zg7e2f2rh</span>
+                    <span>Pull / Clone from GitHub</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">All changes synced to GitHub repository & Laptop 2.</p>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    Import any public repository directly into your EnvOS workspace.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowGitCloneModal(true)}
+                    className="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Pull Repository</span>
+                  </button>
                 </div>
               </div>
             )}
           </div>
         )}
 
-        {/* C. CENTER COLUMN: TABS + CODE EDITOR + INTEGRATED TERMINAL (Image 1) */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-[#0a0d17]">
-          {/* Editor Tabs (VS Code style matching Image 1) */}
+        {/* C. CENTER COLUMN: TABS + SCROLLABLE CODE EDITOR + INTEGRATED TERMINAL */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0a0d17]">
+          {/* Editor Tabs */}
           <div className="h-9 bg-[#060810] border-b border-white/10 flex items-center justify-between px-1 overflow-x-auto text-xs shrink-0">
             <div className="flex items-center gap-0.5 h-full overflow-x-auto">
               {openTabs.map((tab) => {
                 const isActive = activeFile === tab;
+                const isEditing = editingFile?.name === tab && editingFile?.source === "tab";
                 return (
                   <div
                     key={`tab-${tab}`}
-                    onClick={() => setActiveFile(tab)}
+                    onClick={() => !isEditing && setActiveFile(tab)}
+                    onDoubleClick={(e) => handleStartRename(tab, "tab", e)}
                     className={cn(
                       "h-full px-3 flex items-center gap-2 border-r border-white/5 cursor-pointer transition-colors text-xs font-mono select-none group",
                       isActive
                         ? "bg-[#0b0f19] text-white border-t-2 border-t-cyan-400 font-medium"
                         : "text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.02]"
                     )}
+                    title={isEditing ? undefined : "Double-click to rename tab"}
                   >
-                    {getFileIcon(tab)}
-                    <span>{tab}</span>
-                    {openTabs.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleCloseTab(tab, e)}
-                        className="ml-1 text-zinc-500 hover:text-white rounded-full p-0.5 opacity-60 group-hover:opacity-100 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                    {getFileIcon(isEditing ? renameInputVal : tab)}
+                    {isEditing ? (
+                      <input
+                        ref={renameInputRef}
+                        type="text"
+                        value={renameInputVal}
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onMouseUp={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setRenameInputVal(e.target.value)}
+                        onBlur={() => handleCommitRename(tab)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCommitRename(tab, renameInputVal);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setEditingFile(null);
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-black/90 border border-cyan-400 text-white text-xs font-mono focus:outline-none ring-1 ring-cyan-400/50 max-w-[130px]"
+                      />
+                    ) : (
+                      <span onDoubleClick={(e) => handleStartRename(tab, "tab", e)}>{tab}</span>
                     )}
+                    <button
+                      type="button"
+                      onClick={(e) => handleCloseTab(tab, e)}
+                      className="ml-1 text-zinc-500 hover:text-white rounded-full p-0.5 opacity-60 group-hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   </div>
                 );
               })}
             </div>
 
-            {/* Save Status Indicator */}
-            <div className="flex items-center gap-3 pr-2 shrink-0">
+            {/* Editor Action Icons */}
+            <div className="flex items-center gap-2 pr-2 shrink-0">
+              {/* Word Wrap Toggle (Alt+Z) */}
+              <button
+                type="button"
+                onClick={() => setWordWrap(!wordWrap)}
+                className={cn(
+                  "p-1 px-2 rounded flex items-center gap-1 text-[11px] font-mono transition-colors cursor-pointer border",
+                  wordWrap
+                    ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
+                    : "bg-white/5 text-zinc-400 border-white/5 hover:text-white"
+                )}
+                title="Toggle Word Wrap (Alt+Z)"
+              >
+                <WrapText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{wordWrap ? "Wrap: ON" : "Wrap: OFF"}</span>
+              </button>
+
+              {activeFile && (
+                <button
+                  type="button"
+                  onClick={handleRunCurrentFile}
+                  className="p-1 px-2 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded flex items-center gap-1.5 transition-colors cursor-pointer border border-emerald-500/20"
+                  title={`Run ${activeFile} in Terminal (Ctrl+Enter)`}
+                >
+                  <Play className="w-3.5 h-3.5 fill-emerald-400" />
+                  <span className="text-[11px] font-semibold text-emerald-300 hidden sm:inline">
+                    {activeFile.endsWith(".py")
+                      ? "Run Python"
+                      : activeFile.endsWith(".js")
+                        ? "Run Node"
+                        : "Preview"}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsBottomPanelOpen(!isBottomPanelOpen)}
+                className={cn(
+                  "p-1 rounded cursor-pointer transition-colors",
+                  isBottomPanelOpen
+                    ? "text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20"
+                    : "text-zinc-400 hover:text-white hover:bg-white/10"
+                )}
+                title="Toggle Terminal Panel"
+              >
+                <PanelBottom className="w-3.5 h-3.5" />
+              </button>
+
               {isSaving ? (
                 <span className="text-amber-400 flex items-center gap-1 text-[11px] font-mono">
                   <RefreshCw className="w-3 h-3 animate-spin" />
-                  <span>Saving to Laptop 2...</span>
+                  <span>Saving...</span>
                 </span>
               ) : (
                 <span className="text-emerald-400/80 flex items-center gap-1 text-[11px] font-mono">
@@ -891,222 +1043,405 @@ export function WorkspaceIde({
             </div>
           </div>
 
-          {/* Code Editor Body (Gutter + Textarea) */}
-          <div className="flex-1 flex overflow-hidden relative bg-[#090c15] text-xs font-mono">
-            {/* Line Numbers Gutter */}
-            <div
-              ref={lineNumbersRef}
-              className="w-12 py-3 bg-[#060810] border-r border-white/5 text-zinc-600 text-right pr-3 select-none overflow-hidden font-mono text-[11px] leading-6 shrink-0"
-            >
-              {lineNumbers.map((num) => (
-                <div
-                  key={`line-${num}`}
-                  className={num === cursorPos.line ? "text-cyan-400 font-bold" : ""}
-                >
-                  {num}
-                </div>
-              ))}
+          {/* Breadcrumb Bar */}
+          {activeFile && (
+            <div className="h-6 px-3 bg-[#181818] border-b border-[#2d2d2d] flex items-center gap-1.5 text-[11px] font-mono text-zinc-500 select-none shrink-0">
+              <Folder className="w-3 h-3 text-cyan-400" />
+              <span className="text-zinc-400">ws_{roomCode.toLowerCase()}</span>
+              <span>&gt;</span>
+              {getFileIcon(activeFile)}
+              <span className="text-zinc-200 font-semibold">{activeFile}</span>
             </div>
+          )}
 
-            {/* Code Textarea */}
-            <div className="flex-1 relative overflow-hidden h-full">
-              <textarea
-                ref={textareaRef}
-                disabled={!canEdit}
-                value={currentContent}
-                onChange={(e) => {
-                  onChangeFiles({
-                    ...files,
-                    [activeFile]: e.target.value,
-                  });
-                }}
-                onScroll={handleScroll}
-                onSelect={handleTextareaSelect}
-                onKeyUp={handleTextareaSelect}
-                onClick={handleTextareaSelect}
-                onKeyDown={handleKeyDown}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoComplete="off"
-                autoCorrect="off"
-                className="w-full h-full p-3 bg-transparent text-zinc-100 font-mono text-[12.5px] leading-6 resize-none focus:outline-none whitespace-pre overflow-auto selection:bg-cyan-500/30"
-                placeholder="// Write code here..."
-              />
-            </div>
+          {/* =================================================================== */}
+          {/* FULLY SCROLLABLE CODE EDITOR VIEWPORT                               */}
+          {/* =================================================================== */}
+          <div
+            className="flex-1 min-h-0 flex overflow-hidden relative bg-[#1e1e1e] text-xs font-mono"
+            onWheel={handleEditorWheel}
+          >
+            {activeFile ? (
+              <>
+                {/* Line Numbers Gutter */}
+                <div
+                  ref={lineNumbersRef}
+                  onWheel={handleEditorWheel}
+                  className="w-12 py-3 bg-[#1e1e1e] border-r border-[#333333] text-[#858585] text-right pr-3 select-none overflow-hidden font-mono text-[12px] leading-6 shrink-0"
+                  style={{ paddingBottom: "50vh" }}
+                >
+                  {lineNumbers.map((num) => (
+                    <div
+                      key={`line-${num}`}
+                      onClick={() => {
+                        if (!textareaRef.current) return;
+                        const lines = currentContent.split("\n");
+                        let charIdx = 0;
+                        for (let i = 0; i < num - 1 && i < lines.length; i++) {
+                          charIdx += lines[i].length + 1;
+                        }
+                        textareaRef.current.focus();
+                        textareaRef.current.setSelectionRange(charIdx, charIdx);
+                        setCursorPos({ line: num, col: 1 });
+                      }}
+                      className={cn(
+                        "cursor-pointer hover:text-zinc-200 transition-colors",
+                        num === cursorPos.line ? "text-[#c6c6c6] font-bold" : ""
+                      )}
+                    >
+                      {num}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Code Textarea & Syntax Overlay (Scrollable Container) */}
+                <div
+                  className="flex-1 min-h-0 relative w-full overflow-hidden"
+                  onWheel={handleEditorWheel}
+                >
+                  {/* Syntax Highlighting Layer */}
+                  <pre
+                    ref={preRef}
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute inset-0 p-3 pr-4 m-0 font-mono text-[12.5px] leading-6 overflow-hidden text-[#d4d4d4] select-none",
+                      wordWrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"
+                    )}
+                    dangerouslySetInnerHTML={{
+                      __html: highlightCode(currentContent, activeFile),
+                    }}
+                    style={{
+                      fontFamily: "var(--font-mono, 'Consolas', 'Courier New', monospace)",
+                      tabSize: 2,
+                      paddingBottom: "50vh",
+                    }}
+                  />
+
+                  {/* Fully Scrollable Interactive Code Textarea */}
+                  <textarea
+                    ref={textareaRef}
+                    disabled={!canEdit}
+                    value={currentContent}
+                    onChange={(e) => {
+                      onChangeFiles({
+                        ...files,
+                        [activeFile]: e.target.value,
+                      });
+                    }}
+                    onScroll={handleScroll}
+                    onWheel={handleEditorWheel}
+                    onSelect={handleTextareaSelect}
+                    onKeyUp={handleTextareaSelect}
+                    onClick={handleTextareaSelect}
+                    onKeyDown={handleKeyDown}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    className={cn(
+                      "absolute inset-0 w-full h-full p-3 pr-4 bg-transparent text-transparent caret-white font-mono text-[12.5px] leading-6 resize-none focus:outline-none selection:bg-[#264f78]/60 z-10 ide-editor-scrollbar select-text",
+                      wordWrap
+                        ? "whitespace-pre-wrap break-all overflow-y-scroll overflow-x-hidden"
+                        : "whitespace-pre overflow-y-scroll overflow-x-auto"
+                    )}
+                    style={{
+                      fontFamily: "var(--font-mono, 'Consolas', 'Courier New', monospace)",
+                      tabSize: 2,
+                      paddingBottom: "50vh",
+                    }}
+                    placeholder={
+                      activeFile.endsWith(".py")
+                        ? "# Write Python code here..."
+                        : "// Write code here..."
+                    }
+                  />
+                </div>
+              </>
+            ) : (
+              /* Empty Workspace State */
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400">
+                  <Code2 className="w-6 h-6 text-cyan-400" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Empty Workspace</h3>
+                  <p className="text-xs text-zinc-400 max-w-sm mt-1">
+                    No files open. Create a new file or pull an open-source repository from GitHub.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingFile(true)}
+                    className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create File</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowGitCloneModal(true)}
+                    className="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 text-xs font-medium border border-white/10 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Pull from GitHub</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* ===================================================================== */}
-          {/* D. INTEGRATED BOTTOM PANEL (TERMINAL / PROBLEMS / OUTPUT) (Image 1)  */}
+          {/* D. INTEGRATED BOTTOM PANEL (TERMINAL / PROBLEMS / OUTPUT)            */}
           {/* ===================================================================== */}
           {isBottomPanelOpen && (
-            <div className="h-56 bg-[#05070e] border-t border-white/10 flex flex-col shrink-0">
-              {/* Panel Header Tabs (Problems, Output, Debug Console, Terminal) */}
-              <div className="h-7 px-3 bg-[#03050a] border-b border-white/5 flex items-center justify-between text-[11px] font-mono text-zinc-400 select-none">
+            <div className="h-44 bg-[#080b13] border-t border-white/10 flex flex-col shrink-0">
+              {/* Terminal Tabs */}
+              <div className="h-7 bg-[#05080f] px-3 border-b border-white/10 flex items-center justify-between text-[11px] font-mono text-zinc-400 select-none">
                 <div className="flex items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setBottomTab("problems")}
-                    className={cn(
-                      "hover:text-white cursor-pointer transition-colors",
-                      bottomTab === "problems" ? "text-white font-bold border-b border-cyan-400" : "text-zinc-500"
-                    )}
-                  >
-                    Problems <span className="text-[10px] bg-white/10 px-1 rounded">0</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBottomTab("output")}
-                    className={cn(
-                      "hover:text-white cursor-pointer transition-colors",
-                      bottomTab === "output" ? "text-white font-bold border-b border-cyan-400" : "text-zinc-500"
-                    )}
-                  >
-                    Output
-                  </button>
                   <button
                     type="button"
                     onClick={() => setBottomTab("terminal")}
                     className={cn(
-                      "hover:text-white cursor-pointer transition-colors flex items-center gap-1.5",
-                      bottomTab === "terminal" ? "text-cyan-400 font-bold border-b border-cyan-400" : "text-zinc-500"
+                      "cursor-pointer hover:text-white flex items-center gap-1.5",
+                      bottomTab === "terminal" ? "text-cyan-400 font-bold border-b border-cyan-400" : ""
                     )}
                   >
                     <TerminalIcon className="w-3 h-3" />
                     <span>Terminal</span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => setBottomTab("debug")}
+                    onClick={() => setBottomTab("output")}
                     className={cn(
-                      "hover:text-white cursor-pointer transition-colors",
-                      bottomTab === "debug" ? "text-white font-bold border-b border-cyan-400" : "text-zinc-500"
+                      "cursor-pointer hover:text-white",
+                      bottomTab === "output" ? "text-cyan-400 font-bold border-b border-cyan-400" : ""
                     )}
                   >
-                    Debug Console
+                    Output
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("problems")}
+                    className={cn(
+                      "cursor-pointer hover:text-white",
+                      bottomTab === "problems" ? "text-cyan-400 font-bold border-b border-cyan-400" : ""
+                    )}
+                  >
+                    Problems (0)
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-zinc-500">node Laptop 2</span>
+                <div className="flex items-center gap-2 text-zinc-500">
+                  <span className="text-[10px]">bash &bull; in-browser runtime</span>
                   <button
                     type="button"
                     onClick={() => setIsBottomPanelOpen(false)}
-                    className="p-1 text-zinc-500 hover:text-white rounded hover:bg-white/10 cursor-pointer"
-                    title="Close Panel"
+                    className="hover:text-white cursor-pointer ml-2"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3 h-3" />
                   </button>
                 </div>
               </div>
 
-              {/* Panel Content */}
-              <div className="flex-1 p-3 overflow-hidden flex flex-col font-mono text-xs text-zinc-300">
-                {bottomTab === "terminal" && (
-                  <div className="flex-1 flex flex-col overflow-hidden">
-                    {/* Terminal Logs Output */}
-                    <div
-                      ref={terminalScrollRef}
-                      className="flex-1 overflow-y-auto space-y-1 font-mono text-[12px] leading-relaxed pr-2 select-text"
-                    >
-                      {terminalLogs.map((log, index) => (
-                        <div key={`integrated-term-${index}`}>
-                          {log.includes("@laptop2") ? (
-                            <span className="text-cyan-300">{log}</span>
-                          ) : log.includes("Ready") || log.includes("✓") || log.includes("operational") ? (
-                            <span className="text-emerald-400">{log}</span>
-                          ) : log.includes("ACCESS DENIED") || log.includes("Error") ? (
-                            <span className="text-rose-400">{log}</span>
-                          ) : (
-                            <span className="text-zinc-400">{log}</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+              {/* Terminal Logs & Interactive Prompt */}
+              <div
+                ref={terminalScrollRef}
+                className="flex-1 overflow-y-auto p-2 font-mono text-xs space-y-1 bg-[#05080f]"
+              >
+                <div className="text-cyan-400 text-[11px]">
+                  [EnvOS Sandbox ws_{roomCode.toLowerCase()}] Ready.
+                </div>
+                <div className="text-zinc-500 text-[11px]">
+                  Run commands like 'python &lt;file&gt;', 'node &lt;file&gt;', 'ls', or click 'Run File' above.
+                </div>
 
-                    {/* Integrated Interactive Command Input */}
-                    <form onSubmit={handleTerminalSubmitInternal} className="pt-2 flex items-center gap-2 border-t border-white/5">
-                      <span className="text-cyan-400 shrink-0 font-mono text-xs">
-                        envos@laptop2:~/workspaces/ws_{roomCode.toLowerCase()}$
-                      </span>
-                      <input
-                        type="text"
-                        value={terminalInputVal}
-                        onChange={(e) => setTerminalInputVal(e.target.value)}
-                        placeholder="Type 'npm start', 'ls', 'node -v', 'git status'..."
-                        className="flex-1 bg-transparent text-white font-mono text-xs focus:outline-none placeholder:text-zinc-600"
-                      />
-                    </form>
+                {terminalLogs.map((log, idx) => (
+                  <div key={idx} className="text-zinc-300 whitespace-pre-wrap leading-relaxed">
+                    {log}
                   </div>
-                )}
+                ))}
 
-                {bottomTab === "problems" && (
-                  <div className="flex items-center justify-center h-full text-zinc-500 text-xs">
-                    No problems have been detected in the workspace.
-                  </div>
-                )}
-
-                {bottomTab === "output" && (
-                  <div className="space-y-1 font-mono text-[11px] text-zinc-400">
-                    <div>[EnvOS Build System] Compiler initialized for ws_{roomCode}.</div>
-                    <div>[Runner Bridge] Telemetry heartbeat active every 2500ms.</div>
-                    <div>[Watchpack] Watching project directory for live changes.</div>
-                  </div>
-                )}
-
-                {bottomTab === "debug" && (
-                  <div className="flex items-center justify-center h-full text-zinc-500 text-xs">
-                    Debugger idle. Run `node --inspect server.js` in terminal to attach debugger.
-                  </div>
-                )}
+                {/* Input Prompt */}
+                <form onSubmit={handleTerminalSubmitInternal} className="flex items-center gap-2 pt-1">
+                  <span className="text-cyan-400 font-bold text-[11px] select-none">
+                    {userName}@sandbox:~/workspaces/ws_{roomCode.toLowerCase()}$
+                  </span>
+                  <input
+                    type="text"
+                    value={terminalInputVal}
+                    onChange={(e) => setTerminalInputVal(e.target.value)}
+                    placeholder="Type command..."
+                    className="flex-1 bg-transparent text-white font-mono text-xs focus:outline-none placeholder:text-zinc-600"
+                  />
+                </form>
               </div>
             </div>
           )}
 
           {/* ===================================================================== */}
-          {/* E. STATUS BAR AT BOTTOM (VS Code style matching Image 1)             */}
+          {/* E. STATUS BAR (Line / Col / UTF-8 / Format)                           */}
           {/* ===================================================================== */}
-          <div className="h-6 px-3 bg-[#03050a] border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-zinc-400 select-none shrink-0">
+          <div className="h-5 bg-[#007acc] text-white px-2 flex items-center justify-between text-[10px] font-mono select-none shrink-0">
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-cyan-400">
-                <GitBranch className="w-3.5 h-3.5" />
-                <span>feat/CU-14zg7e2f2rh</span>
+              <span className="flex items-center gap-1 font-semibold">
+                <GitBranch className="w-3 h-3" />
+                <span>main</span>
               </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                <AlertCircle className="w-3 h-3 text-emerald-400" />
-                <span>0</span>
-              </span>
-              <span>•</span>
-              <span className="text-zinc-500">
+              <span>&bull;</span>
+              <span>
                 Ln {cursorPos.line}, Col {cursorPos.col}
               </span>
+              <span>&bull;</span>
+              <span>{wordWrap ? "Word Wrap: ON" : "Word Wrap: OFF"}</span>
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-emerald-400 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Laptop 2 ({runnerPing ?? 3}ms)</span>
-              </span>
-              <span>•</span>
               <span>UTF-8</span>
-              <span>•</span>
-              <span className="text-cyan-300 font-semibold">
-                {activeFile.endsWith(".html")
-                  ? "HTML5"
-                  : activeFile.endsWith(".css")
-                  ? "CSS3"
+              <span>
+                {activeFile.endsWith(".py")
+                  ? "Python"
                   : activeFile.endsWith(".js")
-                  ? "JavaScript"
-                  : activeFile.endsWith(".ts")
-                  ? "TypeScript"
-                  : activeFile.endsWith(".json")
-                  ? "JSON"
-                  : "Markdown"}
+                    ? "JavaScript"
+                    : activeFile.endsWith(".html")
+                      ? "HTML"
+                      : activeFile.endsWith(".css")
+                        ? "CSS"
+                        : "Plain Text"}
               </span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* 3. GITHUB REPOSITORY PULL / CLONE MODAL                                   */}
+      {/* ========================================================================= */}
+      {showGitCloneModal && (
+        <div
+          className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => !isCloning && setShowGitCloneModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#111624] border border-white/15 rounded-2xl shadow-2xl p-6 space-y-4 text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                  <Download className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Pull from GitHub</h3>
+                  <p className="text-[11px] text-zinc-400">Clone open-source repository into workspace</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGitCloneModal(false)}
+                disabled={isCloning}
+                className="text-zinc-500 hover:text-white p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleGitClone} className="space-y-3">
+              <div>
+                <label className="text-[11px] font-semibold text-zinc-300 block mb-1">
+                  Repository URL or Name:
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={gitCloneUrl}
+                  onChange={(e) => setGitCloneUrl(e.target.value)}
+                  placeholder="e.g. facebook/react or https://github.com/owner/repo"
+                  className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-500/60 text-white text-xs font-mono focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+                  Branch (optional, defaults to main/master):
+                </label>
+                <input
+                  type="text"
+                  value={gitCloneBranch}
+                  onChange={(e) => setGitCloneBranch(e.target.value)}
+                  placeholder="main"
+                  className="w-full px-3 py-1.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-500/60 text-white text-xs font-mono focus:outline-none"
+                />
+              </div>
+
+              {/* Quick Preset Chips */}
+              <div>
+                <span className="text-[10px] text-zinc-500 block mb-1.5">Try sample repositories:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGitCloneUrl("octocat/Hello-World");
+                      setGitCloneBranch("master");
+                    }}
+                    className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-cyan-300 text-[10px] font-mono border border-white/5 cursor-pointer"
+                  >
+                    octocat/Hello-World
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGitCloneUrl("xyloblonk/lightweight-browser");
+                      setGitCloneBranch("main");
+                    }}
+                    className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-cyan-300 text-[10px] font-mono border border-white/5 cursor-pointer"
+                  >
+                    xyloblonk/lightweight-browser
+                  </button>
+                </div>
+              </div>
+
+              {cloneError && (
+                <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                  <span>{cloneError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowGitCloneModal(false)}
+                  disabled={isCloning}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-xs font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCloning || !gitCloneUrl.trim()}
+                  className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-md"
+                >
+                  {isCloning ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Pulling Repository...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Pull Repository</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

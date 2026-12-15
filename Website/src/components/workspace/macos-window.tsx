@@ -94,7 +94,7 @@ export function MacWindow({
       </div>
 
       {/* Window Body */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-black/40">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-black/40">
         {children}
       </div>
     </motion.div>
