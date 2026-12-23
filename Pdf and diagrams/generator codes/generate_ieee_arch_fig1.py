@@ -1,21 +1,16 @@
 import os
+import math
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 2400, 1500
-BG = (255, 255, 255)
-NAVY = (15, 23, 42)
-BLUE = (2, 132, 199)
-BLUE_LIGHT = (240, 249, 255)
-SLATE_BG = (248, 250, 252)
-BORDER = (148, 163, 184)
-TEXT = (30, 41, 59)
-GREEN = (21, 128, 61)
-GREEN_BG = (240, 253, 244)
-AMBER = (180, 83, 9)
-AMBER_BG = (255, 251, 235)
+W, H = 1600, 2100
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+GRAY_DARK = (55, 55, 55)
+GRAY_LIGHT = (242, 242, 242)
+GRAY_MID = (220, 220, 220)
 
 
-def load_font(bold=False, size=32):
+def load_font(bold=False, size=28):
     candidates = (
         ["C:/Windows/Fonts/timesbd.ttf", "C:/Windows/Fonts/arialbd.ttf"]
         if bold
@@ -30,199 +25,164 @@ def load_font(bold=False, size=32):
     return ImageFont.load_default()
 
 
-def draw_box(draw, xy, title, lines, header_color=NAVY, fill_color=SLATE_BG, border_color=NAVY):
-    x1, y1, x2, y2 = xy
-    draw.rounded_rectangle([x1, y1, x2, y2], radius=18, fill=fill_color, outline=border_color, width=4)
-    # Header bar
-    draw.rounded_rectangle([x1, y1, x2, y1 + 64], radius=18, fill=header_color)
-    draw.rectangle([x1, y1 + 40, x2, y1 + 64], fill=header_color)
-
-    f_head = load_font(bold=True, size=31)
-    f_body = load_font(bold=False, size=26)
-
-    # Center header text
-    bbox = draw.textbbox((0, 0), title, font=f_head)
+def draw_centered_text(draw, cx, y, text, font, fill=BLACK):
+    bbox = draw.textbbox((0, 0), text, font=font)
     tw = bbox[2] - bbox[0]
-    draw.text((x1 + (x2 - x1 - tw) / 2, y1 + 15), title, fill=(255, 255, 255), font=f_head)
-
-    cy = y1 + 82
-    for line in lines:
-        draw.text((x1 + 24, cy), line, fill=TEXT, font=f_body)
-        cy += 38
+    draw.text((cx - tw / 2, y), text, fill=fill, font=font)
 
 
-def draw_arrow(draw, p1, p2, label="", color=BLUE, label_offset=(0, -34)):
-    x1, y1 = p1
-    x2, y2 = p2
-    draw.line([x1, y1, x2, y2], fill=color, width=5)
-
-    # Arrowhead at p2
-    import math
-    angle = math.atan2(y2 - y1, x2 - x1)
-    ah = 20
-    p_left = (x2 - ah * math.cos(angle - math.pi / 6), y2 - ah * math.sin(angle - math.pi / 6))
-    p_right = (x2 - ah * math.cos(angle + math.pi / 6), y2 - ah * math.sin(angle + math.pi / 6))
-    draw.polygon([(x2, y2), p_left, p_right], fill=color)
-
-    # Arrowhead at p1 (bidirectional)
-    angle_rev = angle + math.pi
-    p1_left = (x1 - ah * math.cos(angle_rev - math.pi / 6), y1 - ah * math.sin(angle_rev - math.pi / 6))
-    p1_right = (x1 - ah * math.cos(angle_rev + math.pi / 6), y1 - ah * math.sin(angle_rev + math.pi / 6))
-    draw.polygon([(x1, y1), p1_left, p1_right], fill=color)
-
+def draw_arrow_v(draw, x, y1, y2, label="", bidir=True):
+    draw.line([x, y1, x, y2], fill=BLACK, width=4)
+    ah = 16
+    # Down arrow at y2
+    draw.polygon([(x, y2), (x - 9, y2 - ah), (x + 9, y2 - ah)], fill=BLACK)
+    if bidir:
+        draw.polygon([(x, y1), (x - 9, y1 + ah), (x + 9, y1 + ah)], fill=BLACK)
     if label:
         f_lbl = load_font(bold=True, size=24)
-        mx = (x1 + x2) / 2 + label_offset[0]
-        my = (y1 + y2) / 2 + label_offset[1]
+        my = (y1 + y2) / 2 - 14
         bbox = draw.textbbox((0, 0), label, font=f_lbl)
         lw, lh = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.rectangle([mx - lw / 2 - 10, my - 6, mx + lw / 2 + 10, my + lh + 10], fill=(255, 255, 255), outline=color, width=2)
-        draw.text((mx - lw / 2, my), label, fill=color, font=f_lbl)
+        draw.rectangle([x - lw / 2 - 10, my - 4, x + lw / 2 + 10, my + lh + 8], fill=WHITE, outline=BLACK, width=2)
+        draw.text((x - lw / 2, my), label, fill=BLACK, font=f_lbl)
+
+
+# ---- Vector Pictograms (Pure Black & White) ----
+def icon_browser_window(draw, cx, cy):
+    # Monitor / browser window pictogram
+    x1, y1, x2, y2 = cx - 55, cy - 38, cx + 55, cy + 32
+    draw.rounded_rectangle([x1, y1, x2, y2], radius=8, fill=WHITE, outline=BLACK, width=3)
+    draw.line([x1, y1 + 18, x2, y1 + 18], fill=BLACK, width=3)
+    # 3 tiny dots
+    for dx in (-38, -26, -14):
+        draw.ellipse([cx + dx - 3, y1 + 6, cx + dx + 3, y1 + 12], fill=BLACK)
+    # Inner split panes
+    draw.line([cx - 18, y1 + 18, cx - 18, y2], fill=BLACK, width=2)
+    # Stand
+    draw.line([cx - 16, y2 + 12, cx + 16, y2 + 12], fill=BLACK, width=4)
+    draw.line([cx, y2, cx, y2 + 12], fill=BLACK, width=4)
+
+
+def icon_code_ide(draw, cx, cy):
+    f_ic = load_font(bold=True, size=34)
+    draw.rounded_rectangle([cx - 52, cy - 36, cx + 52, cy + 36], radius=8, fill=WHITE, outline=BLACK, width=3)
+    draw_centered_text(draw, cx, cy - 20, "</>", f_ic, BLACK)
+
+
+def icon_wasm_chip(draw, cx, cy):
+    # Microchip pictogram
+    draw.rectangle([cx - 34, cy - 34, cx + 34, cy + 34], fill=WHITE, outline=BLACK, width=3)
+    draw.rectangle([cx - 18, cy - 18, cx + 18, cy + 18], fill=GRAY_MID, outline=BLACK, width=2)
+    for d in (-20, 0, 20):
+        draw.line([cx + d, cy - 46, cx + d, cy - 34], fill=BLACK, width=3)
+        draw.line([cx + d, cy + 34, cx + d, cy + 46], fill=BLACK, width=3)
+        draw.line([cx - 46, cy + d, cx - 34, cy + d], fill=BLACK, width=3)
+        draw.line([cx + 34, cy + d, cx + 46, cy + d], fill=BLACK, width=3)
+
+
+def icon_lock_shield(draw, cx, cy):
+    # Padlock pictogram
+    draw.arc([cx - 22, cy - 42, cx + 22, cy + 2], start=180, end=360, fill=BLACK, width=4)
+    draw.line([cx - 22, cy - 20, cx - 22, cy - 6], fill=BLACK, width=4)
+    draw.line([cx + 22, cy - 20, cx + 22, cy - 6], fill=BLACK, width=4)
+    draw.rounded_rectangle([cx - 32, cy - 6, cx + 32, cy + 36], radius=6, fill=GRAY_MID, outline=BLACK, width=3)
+    draw.ellipse([cx - 6, cy + 8, cx + 6, cy + 20], fill=BLACK)
+
+
+def icon_broadcast_wave(draw, cx, cy):
+    # Wireless broadcast node pictogram
+    draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=BLACK)
+    for r in (22, 38):
+        draw.arc([cx - r, cy - r, cx + r, cy + r], start=310, end=50, fill=BLACK, width=3)
+        draw.arc([cx - r, cy - r, cx + r, cy + r], start=130, end=230, fill=BLACK, width=3)
+
+
+def icon_database(draw, cx, cy):
+    # Cylinder DB pictogram
+    x1, x2 = cx - 40, cx + 40
+    draw.rectangle([x1, cy - 26, x2, cy + 26], fill=WHITE, outline=BLACK, width=3)
+    draw.ellipse([x1, cy - 38, x2, cy - 14], fill=GRAY_MID, outline=BLACK, width=3)
+    draw.arc([x1, cy - 12, x2, cy + 12], start=0, end=180, fill=BLACK, width=3)
+    draw.arc([x1, cy + 14, x2, cy + 38], start=0, end=180, fill=BLACK, width=3)
+    draw.line([x1, cy - 26, x1, cy + 26], fill=BLACK, width=3)
+    draw.line([x2, cy - 26, x2, cy + 26], fill=BLACK, width=3)
+
+
+def icon_laptop_phone(draw, cx, cy):
+    # Laptop on left
+    draw.rectangle([cx - 62, cy - 30, cx + 4, cy + 16], fill=WHITE, outline=BLACK, width=3)
+    draw.polygon([(cx - 72, cy + 16), (cx + 14, cy + 16), (cx + 22, cy + 30), (cx - 80, cy + 30)], fill=GRAY_MID, outline=BLACK)
+    # Smartphone on right
+    draw.rounded_rectangle([cx + 28, cy - 28, cx + 68, cy + 32], radius=6, fill=WHITE, outline=BLACK, width=3)
+    draw.line([cx + 42, cy + 24, cx + 54, cy + 24], fill=BLACK, width=2)
+
+
+def icon_terminal_stream(draw, cx, cy):
+    f_ic = load_font(bold=True, size=34)
+    draw.rounded_rectangle([cx - 52, cy - 36, cx + 52, cy + 36], radius=8, fill=BLACK, outline=BLACK, width=3)
+    draw_centered_text(draw, cx, cy - 20, ">_", f_ic, WHITE)
+
+
+def draw_pict_card(draw, box, icon_fn, title, subtitle):
+    x1, y1, x2, y2 = box
+    draw.rounded_rectangle([x1, y1, x2, y2], radius=14, fill=WHITE, outline=BLACK, width=3)
+    cx = (x1 + x2) / 2
+    icon_fn(draw, cx, y1 + 78)
+    f_t = load_font(bold=True, size=27)
+    f_s = load_font(bold=False, size=23)
+    draw_centered_text(draw, cx, y1 + 145, title, f_t, BLACK)
+    draw_centered_text(draw, cx, y1 + 185, subtitle, f_s, GRAY_DARK)
 
 
 def main():
-    img = Image.new("RGB", (W, H), BG)
+    img = Image.new("RGB", (W, H), WHITE)
     draw = ImageDraw.Draw(img)
 
-    f_title = load_font(bold=True, size=40)
-    f_sub = load_font(bold=False, size=27)
+    f_tier = load_font(bold=True, size=32)
+    f_sub = load_font(bold=False, size=25)
 
-    title = "EnvOS: Three-Tier Hybrid Cloud-Edge Virtual Workspace Architecture"
-    bbox = draw.textbbox((0, 0), title, font=f_title)
-    draw.text(((W - (bbox[2] - bbox[0])) / 2, 28), title, fill=NAVY, font=f_title)
+    # ---------------- TIER 1 (TOP) ----------------
+    draw.rounded_rectangle([70, 50, W - 70, 560], radius=20, fill=GRAY_LIGHT, outline=BLACK, width=4)
+    draw.rectangle([70, 50, W - 70, 118], fill=GRAY_MID, outline=BLACK, width=4)
+    draw_centered_text(draw, W / 2, 66, "TIER 1: CLIENT BROWSER OS & LIGHTWEIGHT EXECUTION", f_tier, BLACK)
+    draw_centered_text(draw, W / 2, 134, "Host & Collaborator Web Browsers (Zero Local Installation)", f_sub, GRAY_DARK)
 
-    # Tier 1 Container (Client Presentation & Edge Execution Tier)
-    draw.rounded_rectangle([60, 100, W - 60, 620], radius=24, fill=BLUE_LIGHT, outline=BLUE, width=4)
-    draw.text((90, 118), "TIER 1: CLIENT PRESENTATION & EDGE EXECUTION LAYER (Zero-Install Web Browser)", fill=BLUE, font=load_font(bold=True, size=30))
+    draw_pict_card(draw, (115, 190, 535, 430), icon_browser_window, "Desktop Window UI", "Dock, Launcher & Windows")
+    draw_pict_card(draw, (590, 190, 1010, 430), icon_code_ide, "Code Studio & Apps", "IDE, Browser, Notes, Chat")
+    draw_pict_card(draw, (1065, 190, 1485, 430), icon_wasm_chip, "In-Browser Sandbox", "Pyodide Wasm & Blob URLs")
 
-    draw_box(
-        draw,
-        (95, 175, 790, 585),
-        "Virtual Desktop OS Shell",
-        [
-            "• Next.js 16 / React 19 Window Manager",
-            "• MacWindow (Drag/Resize/Z-Index)",
-            "• MacDock, Launchpad & Spotlight",
-            "• Clean Desktop Boot (Zero Popups)",
-            "• Lobby & 3-Tier RBAC UI (Host/Ed/View)",
-            "• Notes, Team Messages & Finder",
-        ],
-        header_color=NAVY,
-        fill_color=(255, 255, 255),
-        border_color=NAVY,
-    )
+    draw_centered_text(draw, W / 2, 475, "Local Cache (localStorage)  |  Same-Device Tab Sync (BroadcastChannel)", load_font(bold=True, size=24), BLACK)
 
-    draw_box(
-        draw,
-        (830, 175, 1570, 585),
-        "Code Studio IDE & Edge Runtime",
-        [
-            "• Multi-Tab Editor & Triple-Mode Rename",
-            "• Pyodide Wasm (Python 3.11 Edge Engine)",
-            "• Zero-RTT Client-Side Stdout/Stderr",
-            "• GitHub Public Repo Cloner (/api/git/clone)",
-            "• Synchronous localStorage Cache (<5 ms)",
-            "• BroadcastChannel Same-Browser Sync",
-        ],
-        header_color=BLUE,
-        fill_color=(255, 255, 255),
-        border_color=BLUE,
-    )
+    # Arrows Tier 1 <-> Tier 2
+    draw_arrow_v(draw, 450, 560, 740, "HTTPS / OAuth", bidir=True)
+    draw_arrow_v(draw, 1150, 560, 740, "WSS Realtime Sync", bidir=True)
 
-    draw_box(
-        draw,
-        (1610, 175, 2305, 585),
-        "Hybrid Virtual Web Browser",
-        [
-            "• Multi-Tab LightweightBrowser UI",
-            "• Dynamic In-Memory Blob Live Preview",
-            "• Isolated Sandboxed Iframe Execution",
-            "• HTML5 Canvas Screencast Viewport",
-            "• Mouse/Keyboard CDP Input Forwarding",
-            "• System Browser OAuth Breakout Bridge",
-        ],
-        header_color=NAVY,
-        fill_color=(255, 255, 255),
-        border_color=NAVY,
-    )
+    # ---------------- TIER 2 (MIDDLE) ----------------
+    draw.rounded_rectangle([70, 740, W - 70, 1250], radius=20, fill=GRAY_LIGHT, outline=BLACK, width=4)
+    draw.rectangle([70, 740, W - 70, 808], fill=GRAY_MID, outline=BLACK, width=4)
+    draw_centered_text(draw, W / 2, 756, "TIER 2: CLOUD CONTROL PLANE (SUPABASE & AUTH)", f_tier, BLACK)
+    draw_centered_text(draw, W / 2, 824, "Room Governance, Role Permissions & Cross-Device State Sync", f_sub, GRAY_DARK)
 
-    # Tier 2 (Left Bottom): Cloud Control Plane
-    draw.rounded_rectangle([60, 770, 1170, 1430], radius=24, fill=GREEN_BG, outline=GREEN, width=4)
-    draw.text((90, 788), "TIER 2: CLOUD CONTROL PLANE (Supabase & Auth)", fill=GREEN, font=load_font(bold=True, size=30))
+    draw_pict_card(draw, (115, 880, 535, 1120), icon_lock_shield, "Auth & Lobby RBAC", "Host / Editor / Viewer Roles")
+    draw_pict_card(draw, (590, 880, 1010, 1120), icon_broadcast_wave, "Realtime Broadcast", "Room-Keyed Live Updates")
+    draw_pict_card(draw, (1065, 880, 1485, 1120), icon_database, "PostgreSQL Storage", "Room-Isolated Tables & RLS")
 
-    draw_box(
-        draw,
-        (95, 845, 610, 1395),
-        "Auth & Identity Gate",
-        [
-            "• Supabase Auth (Email/OAuth)",
-            "• Disposable-Email Blocker",
-            "• Resend Email Verification",
-            "• Room Code Router (ws_XXXXXX)",
-            "• Lobby Admission State",
-        ],
-        header_color=GREEN,
-        fill_color=(255, 255, 255),
-        border_color=GREEN,
-    )
+    draw_centered_text(draw, W / 2, 1165, "8-Character Room Isolation (ws_XXXXXX)  |  Debounced Cloud Persistence", load_font(bold=True, size=24), BLACK)
 
-    draw_box(
-        draw,
-        (640, 845, 1135, 1395),
-        "Cloud Sync & Storage",
-        [
-            "• PostgreSQL (workspaces)",
-            "• Room-Isolated workspace_files",
-            "• Supabase Realtime Broadcast",
-            "• Cross-Device File/Chat/Notes",
-            "• Debounced Cloud Persistence",
-        ],
-        header_color=GREEN,
-        fill_color=(255, 255, 255),
-        border_color=GREEN,
-    )
+    # Arrows Tier 1/2 <-> Tier 3
+    draw_arrow_v(draw, 450, 1250, 1450, "WebSocket PTY & FS", bidir=True)
+    draw_arrow_v(draw, 1150, 1250, 1450, "CDP Viewport Stream", bidir=True)
 
-    # Tier 3 (Right Bottom): Compute Runner & CDP Daemon
-    draw.rounded_rectangle([1230, 770, W - 60, 1430], radius=24, fill=AMBER_BG, outline=AMBER, width=4)
-    draw.text((1260, 788), "TIER 3: DECOUPLED RUNNER & CDP DAEMON", fill=AMBER, font=load_font(bold=True, size=30))
+    # ---------------- TIER 3 (BOTTOM) ----------------
+    draw.rounded_rectangle([70, 1450, W - 70, 1980], radius=20, fill=GRAY_LIGHT, outline=BLACK, width=4)
+    draw.rectangle([70, 1450, W - 70, 1518], fill=GRAY_MID, outline=BLACK, width=4)
+    draw_centered_text(draw, W / 2, 1466, "TIER 3: DEDICATED COMPUTE RUNNER & BROWSER STREAM", f_tier, BLACK)
+    draw_centered_text(draw, W / 2, 1534, "Decoupled Computational Power & Isolated Browser Rendering", f_sub, GRAY_DARK)
 
-    draw_box(
-        draw,
-        (1265, 845, 1805, 1395),
-        "EnvOS Compute Runner",
-        [
-            "• Express + ws (/stream, :5000)",
-            "• node-pty Real Bash Sessions",
-            "• chokidar Disk File Watcher",
-            "• systeminformation Telemetry",
-            "• Room-Scoped SSD Storage",
-        ],
-        header_color=AMBER,
-        fill_color=(255, 255, 255),
-        border_color=AMBER,
-    )
+    draw_pict_card(draw, (140, 1595, 750, 1845), icon_laptop_phone, "Compute Runner Node", "Secondary Laptop (x64) / Android (ARM64)")
+    draw_pict_card(draw, (850, 1595, 1460, 1845), icon_terminal_stream, "Execution & CDP Daemon", "Bash PTY, Disk Watcher & Chromium Stream")
 
-    draw_box(
-        draw,
-        (1835, 845, 2305, 1395),
-        "Chromium CDP Daemon",
-        [
-            "• Headless Chrome/Edge Bridge",
-            "• WebSocket Stream (:9224)",
-            "• 1280x800 JPEG Screencast",
-            "• Anti-Detection Stealth Inject",
-            "• Persistent Cookie Profile",
-        ],
-        header_color=NAVY,
-        fill_color=(255, 255, 255),
-        border_color=NAVY,
-    )
-
-    # Inter-Tier Arrows
-    draw_arrow(draw, (520, 620), (520, 770), "HTTPS / OAuth / RLS", color=GREEN, label_offset=(0, -22))
-    draw_arrow(draw, (960, 620), (960, 770), "WSS Realtime Broadcast", color=GREEN, label_offset=(0, -22))
-    draw_arrow(draw, (1480, 620), (1480, 770), "WS /stream & REST :5000", color=AMBER, label_offset=(0, -22))
-    draw_arrow(draw, (2060, 620), (2060, 770), "WS CDP Stream :9224", color=NAVY, label_offset=(0, -22))
+    draw_centered_text(draw, W / 2, 1895, "Hardware Telemetry (CPU / RAM / Storage)  |  1280x800 Canvas Streaming", load_font(bold=True, size=24), BLACK)
 
     os.makedirs(r"r:\EnvOS\research paper", exist_ok=True)
     os.makedirs(r"r:\EnvOS\Pdf and diagrams\pdfs,diagrams", exist_ok=True)
@@ -231,7 +191,7 @@ def main():
     out2 = r"r:\EnvOS\Pdf and diagrams\pdfs,diagrams\envos_ieee_architecture.png"
     img.save(out1, dpi=(300, 300))
     img.save(out2, dpi=(300, 300))
-    print("Saved architecture diagrams:", out1, out2)
+    print("Saved B&W vertical pictographic fig1:", out1)
 
 
 if __name__ == "__main__":

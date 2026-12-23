@@ -120,6 +120,9 @@ async function runFilePersistenceAndIsolationBench() {
   const fileCounts = [1, 5, 10, 20];
   const hydrationByCount = [];
 
+  // Warm up TCP/TLS + PostgREST connection pool before timing
+  await supabase.from("workspace_files").select("file_path").eq("room_code", roomA).limit(1);
+
   for (const count of fileCounts) {
     const rows = Array.from({ length: count }, (_, idx) => ({
       room_code: roomA,
@@ -134,18 +137,31 @@ async function runFilePersistenceAndIsolationBench() {
       .upsert(rows, { onConflict: "room_code,file_path" });
     const t1 = performance.now();
 
-    const t2 = performance.now();
-    const { data: fetched, error: selErr } = await supabase
-      .from("workspace_files")
-      .select("file_path, content")
-      .eq("room_code", roomA);
-    const t3 = performance.now();
+    const fetchTrials = [];
+    let lastReturned = 0;
+    let lastErr = null;
+    for (let trial = 0; trial < 10; trial++) {
+      const t2 = performance.now();
+      const { data: fetched, error: selErr } = await supabase
+        .from("workspace_files")
+        .select("file_path, content")
+        .eq("room_code", roomA);
+      const t3 = performance.now();
+      if (selErr) {
+        lastErr = selErr;
+      } else {
+        fetchTrials.push(t3 - t2);
+        lastReturned = fetched?.length ?? 0;
+      }
+    }
 
+    const fetchSummary = stats(fetchTrials);
     hydrationByCount.push({
       fileCount: count,
       upsertMs: upErr ? null : Number((t1 - t0).toFixed(2)),
-      cloudFetchMs: selErr ? null : Number((t3 - t2).toFixed(2)),
-      returnedRows: fetched?.length ?? 0,
+      cloudFetchMs: lastErr && !fetchTrials.length ? null : fetchSummary.mean,
+      cloudFetchStats: fetchSummary,
+      returnedRows: lastReturned,
     });
   }
 

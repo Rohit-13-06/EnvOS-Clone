@@ -9,49 +9,64 @@
 \usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{url}
+\usepackage{float}
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
 
 \begin{document}
 
 \title{EnvOS: A Role-Based Collaborative Cloud Workspace with Hybrid Edge Execution and Session Isolation}
 
 \author{\IEEEauthorblockN{1\textsuperscript{st} S Aryan Khan}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Hyderabad Institute of Technology and Management}\\
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{and Engineering} \\
+\textit{Hyderabad Institute} \\
+\textit{of Technology} \\
+\textit{and Management} \\
 Hyderabad, India \\
 23E51A05E5@hitam.org}
 \and
 \IEEEauthorblockN{2\textsuperscript{nd} Sriram Neppalli}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Hyderabad Institute of Technology and Management}\\
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{and Engineering} \\
+\textit{Hyderabad Institute} \\
+\textit{of Technology} \\
+\textit{and Management} \\
 Hyderabad, India \\
 23E51A05J1@hitam.org}
 \and
 \IEEEauthorblockN{3\textsuperscript{rd} Rohit Yerrarapu}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Hyderabad Institute of Technology and Management}\\
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{and Engineering} \\
+\textit{Hyderabad Institute} \\
+\textit{of Technology} \\
+\textit{and Management} \\
 Hyderabad, India \\
 23E51A05J5@hitam.org}
 \and
 \IEEEauthorblockN{4\textsuperscript{th} Ramancha Karthikeya}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Hyderabad Institute of Technology and Management}\\
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{and Engineering} \\
+\textit{Hyderabad Institute} \\
+\textit{of Technology} \\
+\textit{and Management} \\
 Hyderabad, India \\
 24E55A0518@hitam.org}
-\and
-\IEEEauthorblockN{5\textsuperscript{th} K. Mahesh Raj}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Hyderabad Institute of Technology and Management}\\
-Hyderabad, India \\
-maheshraj.cse@hitam.org}
 }
 
 \maketitle
 
 \begin{abstract}
-Cloud-hosted development environments have become essential for distributed software engineering and computing education. However, existing cloud Integrated Development Environments (IDEs) and virtual desktop platforms typically provision dedicated server-side containers or virtual machines per user session, resulting in continuous cloud compute costs, cold-start provisioning delays, and interactive latency during routine code execution. Conversely, local desktop hypervisors require 8 to 16 GB of host memory and suffer from environment drift across collaborators. This paper presents EnvOS, a browser-native, role-based collaborative cloud workspace that decouples presentation and lightweight edge execution from heavy backend compute. EnvOS combines a multi-window web desktop shell, a multi-tab Code Studio IDE, an in-browser WebAssembly Python 3.11 runtime (Pyodide), room-isolated state persistence, and a hybrid real-time synchronization layer backed by Supabase Realtime Broadcast and PostgreSQL Row-Level Security (RLS). Host-governed Waiting Room admission and a three-tier Role-Based Access Control (RBAC) model (Host, Editor, Viewer) regulate collaborative actions while isolating workspace storage per room code. Experimental evaluation on a live deployment demonstrates 100 percent message delivery across 2 to 20 concurrent participants with mean broadcast latencies between 24.03 ms and 28.57 ms, reconnection recovery in 23.05 ms, zero cross-room file leakage, millisecond-level local Python execution, and a client browser memory footprint of 88,132 KB (86.1 MB).
+Traditionally, operating systems support individual users working on their own computers. Popular collaboration platforms provide facilities to communicate and exchange information but do not provide a common area for collaborative working. Consequently, groups and learners may use different devices and/or use various tools to collaboratively edit, execute and view information. EnvOS is a web-based Cloud Operating System which can be used from any device with internet access. It provides a multi-window virtual desktop together with cloud-supported file services and web-accessible software. Separately, a back-end computing facility can also be utilised. A host can establish a dedicated working space, issue a specific `room' identifier and allow others to join via a pre-joining area. Different user roles can then be defined to regulate who can access files, workspaces and software. Information is synchronised and stored so that all users view a consistent working environment, avoiding the need to use external tools. EnvOS provides a secure facility to support effective group working in both educational and industrial settings, as well as supporting remote working.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -59,56 +74,38 @@ Cloud Operating System, Collaborative Virtual Workspace, Hybrid Cloud-Edge Compu
 \end{IEEEkeywords}
 
 \section{Introduction}
-The rapid adoption of remote software engineering, distributed hackathons, and cloud-based computer science instruction has created strong demand for shared computing environments that are accessible directly through a web browser. Traditional desktop-based development environments require each developer to manually install language runtimes, package managers, compilers, and system libraries on their local operating system. Subtle differences in host OS versions, environment variables, and dependency trees frequently cause configuration drift, slowing down team onboarding and collaborative debugging.
+Creating equivalent development environments on different computers like Windows, Mac, and Linux can take considerable time as Python and Node.js versions, together with supporting libraries, may differ between users. While virtualisation and containerisation solutions (such as VirtualBox and Docker Desktop) help to unify environments, they also consume valuable computer resources and hinder efficient teamwork involving remote screens and uncontrolled file exchanges.
 
-While local virtualization tools such as VirtualBox and Docker Desktop standardize runtime dependencies, they impose heavy hardware requirements—often consuming 8--16~GB of host RAM and substantial CPU cycles—making them impractical on low-specification laptops or Chromebooks. Furthermore, local workspaces are inherently single-user: sharing an active coding session, terminal output, and live application preview with remote teammates typically requires stitching together separate screen-sharing, chat, and version-control tools, without unified access governance or per-session resource isolation.
+Furthermore, continuously maintaining individual virtual machines for each working session increases both cloud service expenditure and initialisation times. To address these issues, we ask: \textit{How can a web-based virtual environment provide users with distinct, role-specific areas for collaborative working and maintain efficient use of resources and affordable cloud services?}
 
-To overcome local hardware limits, cloud-hosted development platforms (such as cloud IDEs and remote virtual desktops) shift execution onto remote servers. However, provisioning an isolated cloud container or virtual machine for every active participant introduces continuous infrastructure costs, multi-second cold-start delays, and unnecessary network round-trip latency even for trivial script executions or HTML/CSS previews. Moreover, managing fine-grained collaborative permissions—allowing a host to admit participants, distinguish between editors and read-only viewers, and prevent cross-workspace data leakage—remains an architectural challenge.
-
-This paper investigates the following research question: \textit{How can a browser-accessible virtual computing environment enable multiple users to collaborate within a shared workspace while maintaining controlled role-based access, strict session isolation, and low resource utilization?}
-
-To address this question, we design, implement, and evaluate \textbf{EnvOS} (Environment Operating System), a role-based collaborative cloud workspace built on a \textbf{hybrid cloud--edge architecture}. Our work makes four specific technical contributions:
-\begin{enumerate}
-    \item \textbf{Decoupled Hybrid Cloud--Edge Execution:} We offload routine Python~3.11 execution to a client-side WebAssembly runtime (Pyodide) and compile web previews into in-memory \texttt{Blob} URLs, eliminating cloud VM costs and server round-trip latency for lightweight workloads while reserving an optional Node.js compute runner for native pseudo-terminal tasks.
-    \item \textbf{Room-Isolated Multi-User Lifecycle and RBAC:} We implement a structured workspace lifecycle featuring 8-character room codes (\texttt{ws\_XXXXXX}), Waiting Room Lobby admission, strict per-room storage segregation, and a three-tier RBAC matrix (Host, Editor, Viewer).
-    \item \textbf{Dual-Layer Persistence and Cross-Device Realtime Sync:} We combine synchronous \texttt{localStorage} hydration with cross-device Supabase Realtime Broadcast channels, debounced PostgreSQL persistence, and database-level Row-Level Security (RLS).
-    \item \textbf{Empirical Evaluation Under Concurrent Load:} We conduct reproducible experiments measuring Realtime broadcast scaling from 2 to 20 concurrent participants, reconnection recovery, cloud hydration latency, RLS enforcement, room isolation, and client memory footprint.
-\end{enumerate}
+EnvOS provides a solution by splitting functionality into three parts. User interface and editing functions, along with simple Python code, operate on the user's own computer. User details, session information and information updates are processed using a cloud service. Finally, complete command line and file operations are performed on another `remote' device --- either a second computer on the same local area network, or an Android device using the Termux application. Each working session is associated with a particular session code and includes a Host-controlled Waiting Room Lobby, per-session files and three defined user roles (Host, Editor and Viewer) which utilise browser-based storage and real-time communication using WebSockets, together with PostgreSQL for data persistence.
 
 \section{Related Work}
-Existing research and commercial systems address browser-based computing, remote collaboration, and workload isolation from distinct architectural angles.
+\subsection{Web Operating Systems and Remote Desktops}
+Tanenbaum and Bos~\cite{b13} define core OS isolation and resource-sharing principles. Wang et al.~\cite{b1} applied them to browsers in \textit{Gazelle}, isolating principals inside one viewport; EnvOS adopts this pattern with \textit{MacWindow} and \textit{MacDock}. Server-hosted systems such as Hassan's Apache Guacamole/LXD/Docker cybersecurity lab~\cite{b8} and Yan et al.'s streaming-media programming platform~\cite{b9} remove local setup, but execute everything remotely, increasing pixel-stream bandwidth and preventing local edits.
 
-\subsection{Web Operating Systems and Browser Runtimes}
-Wang et al.~\cite{b1} introduced \textit{Gazelle}, demonstrating that a web browser can be architected as a multi-principal operating system kernel that manages display multiplexing, cross-origin protection domains, and inter-process communication. Taivalsaari and Mikkonen~\cite{b6} examined the evolution of the web from a document platform into a universal application runtime capable of delivering zero-install desktop-like experiences. EnvOS applies these browser-OS concepts to mount movable, resizable virtual application windows (\texttt{MacWindow}) and an application launcher (\texttt{MacDock}) inside a single browser viewport.
-
-\subsection{Cloud IDEs and Remote Desktop Systems}
-Several production platforms deliver cloud-hosted workspaces:
-\begin{itemize}
-    \item \textbf{GitHub Codespaces~\cite{b8} and Gitpod~\cite{b9}:} Both provision ephemeral, containerized Linux environments in the cloud connected to a browser-based VS Code frontend. While they provide full native toolchains, every active workspace requires dedicated cloud container CPU/RAM allocation, incurring per-minute compute costs and container spin-up overhead.
-    \item \textbf{Replit~\cite{b10}:} Offers a collaborative browser IDE with multiplayer editing and hosted containers. However, free-tier containers sleep after inactivity, and execution remains coupled to remote server infrastructure.
-    \item \textbf{Visual Studio Code Server~\cite{b11}:} Decouples the editor UI from a remote host running the VS Code backend over WebSockets, focusing on single-developer remote SSH/tunnel workflows rather than multi-user Waiting Room lobbies and role-governed team sessions.
-    \item \textbf{Apache Guacamole~\cite{b12}:} Provides clientless remote desktop access by streaming VNC/RDP/SSH displays over HTTP/WebSockets to an HTML5 canvas. Because all UI rendering and compute occur on a remote server, bandwidth consumption scales with pixel changes and lightweight edits cannot execute locally at the client edge.
-\end{itemize}
+\subsection{Collaborative Cloud IDEs and State Synchronization}
+Virdi et al.~\cite{b7} examine real-time browser code editors, while platforms like GitHub Codespaces, Gitpod, and Replit rely on per-session cloud containers with ongoing cost and spin-up delay. For state consistency, Shapiro et al.~\cite{b2} formalized CRDTs, Weidner et al.~\cite{b11} evaluated CRDT frameworks (Collabs, Yjs, Automerge), and Kleppmann~\cite{b15} analyzed replication trade-offs in real-time backends.
 
 \subsection{WebAssembly Edge Compute, Isolation, and RBAC}
-Haas et al.~\cite{b3} formalized WebAssembly (Wasm) as a portable, sandboxed bytecode target achieving near-native execution inside browsers. Building on Wasm, Droettboom et al.~\cite{b7} developed \textit{Pyodide}, compiling CPython and scientific packages to run entirely in the browser. For multi-tenant isolation, Agache et al.~\cite{b4} demonstrated \textit{Firecracker} microVMs, emphasizing strict tenant separation and minimal memory overhead. In distributed collaboration, Shapiro et al.~\cite{b2} formalized Conflict-free Replicated Data Types (CRDTs) and Sun and Ellis~\cite{b13} analyzed Operational Transformation (OT) for concurrent editing. For access governance, Ferraiolo et al.~\cite{b5} standardized Role-Based Access Control (RBAC), and Willey and Henderson~\cite{b14} analyzed Remote Browser Isolation (RBI) architectures.
+Hwang et al.~\cite{b14} outline workload offloading across networked systems. Haas et al.~\cite{b3} introduced WebAssembly (Wasm) for sandboxed client execution, Droettboom et al.~\cite{b6} compiled CPython to Wasm in \textit{Pyodide}, and Colosi et al.~\cite{b10} compared Wasm across browser, edge, and cloud tiers. For isolation and access control, Agache et al.~\cite{b4} built \textit{Firecracker} microVMs, Ferraiolo et al.~\cite{b5} standardized RBAC, and Kiran and Kumaresh~\cite{b12} applied dynamic RBAC in multi-tenant clouds.
 
 \subsection{Identified Research Gap}
-As summarized in Table~\ref{tab:lit_gap}, existing cloud IDEs and remote desktops couple all execution—including simple script runs and static web previews—to remote servers, while single-user remote servers lack integrated Waiting Room lobbies and multi-tier role governance. EnvOS bridges this gap by combining \textbf{client-side Wasm edge execution} with \textbf{room-isolated, role-governed collaborative state synchronization}.
+Table~\ref{tab:lit_gap} shows that existing cloud IDEs and remote desktops either couple every routine task to remote servers or lack a Waiting Room lobby with role controls. EnvOS bridges this gap by running routine edits and Python in-browser via Wasm while coordinating room-isolated state in the cloud and offloading native tasks to a dedicated runner.
 
 \begin{table}[htbp]
-\caption{Comparison of Existing Collaborative and Cloud Workspace Systems}
+\caption{Comparison of Existing Collaborative and Cloud Workspace Approaches}
 \begin{center}
 \begin{tabular}{@{}p{2.0cm}p{1.8cm}p{1.8cm}p{2.0cm}@{}}
 \toprule
-\textbf{System} & \textbf{Compute Plane} & \textbf{Access / Lobby} & \textbf{Primary Limitation} \\
+\textbf{System / Study} & \textbf{Compute Plane} & \textbf{Access / Lobby} & \textbf{Primary Limitation} \\
 \midrule
-Codespaces~\cite{b8} & Cloud Container & GitHub Repo Auth & High VM/container cost per session \\
-Gitpod~\cite{b9} & Cloud K8s Pod & Workspace URL & Requires cloud pod spin-up \\
-Replit~\cite{b10} & Cloud Container & Invite Link & Server-coupled routine compute \\
-VS Code Srv~\cite{b11} & Remote Host & Token / SSH & Single-user; no role lobby \\
-Guacamole~\cite{b12} & Remote RDP/VNC & Gateway Auth & Pixel-stream bandwidth overhead \\
-\textbf{EnvOS (Ours)} & \textbf{Wasm Edge + Optional Runner} & \textbf{Lobby + 3-Tier RBAC} & \textbf{UI-enforced RBAC; full-map sync} \\
+Cloud Container IDEs & Cloud Container & Repo / Invite Link & Per-session cloud VM cost \\
+VS Code Server & Remote Host & Token / SSH & Single-user; no role lobby \\
+Guacamole Labs~\cite{b8} & Remote RDP/VNC & Gateway Auth & Pixel-stream bandwidth overhead \\
+Streaming Cloud~\cite{b9} & Cloud Media Srv & Session Auth & Server-coupled routine tasks \\
+Collaborative Editors~\cite{b7} & Shared Web App & Room Link & Lacks full OS shell \& runner \\
+\textbf{EnvOS (Ours)} & \textbf{Wasm Edge + Dedicated Runner} & \textbf{Lobby + 3-Tier RBAC} & \textbf{UI-enforced RBAC; full-map sync} \\
 \bottomrule
 \end{tabular}
 \label{tab:lit_gap}
@@ -116,68 +113,63 @@ Guacamole~\cite{b12} & Remote RDP/VNC & Gateway Auth & Pixel-stream bandwidth ov
 \end{table}
 
 \section{Proposed System and Architecture}
-EnvOS is designed as a three-tier architecture that separates client presentation and edge compute from cloud state management and optional native process execution, as shown in Fig.~\ref{fig1}.
+EnvOS divides the virtual workspace into three layers: a browser-based user interface with lightweight execution, a cloud control plane for coordination and storage, and a dedicated compute runner for system-level tasks, as shown in Fig.~\ref{fig1}.
 
-\begin{figure*}[t]
-\centerline{\includegraphics[width=0.95\textwidth]{fig1.png}}
-\caption{EnvOS Three-Tier Hybrid Cloud--Edge Virtual Workspace Architecture, showing Tier~1 (Client Presentation and Pyodide Edge Execution), Tier~2 (Supabase Cloud Control Plane and Realtime Sync), and Tier~3 (Optional Decoupled Compute Runner and Chromium CDP Daemon).}
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{fig1.png}}
+\caption{EnvOS three-tier virtual workspace architecture, showing Tier~1 (Browser Desktop and Lightweight Execution), Tier~2 (Cloud Control Plane and Realtime Sync), and Tier~3 (Dedicated Compute Runner and Browser Streaming).}
 \label{fig1}
-\end{figure*}
+\end{figure}
 
-\subsection{Tier 1: Client Presentation and Edge Execution}
-Tier~1 executes inside any modern web browser without local SDKs. Upon entering a workspace, EnvOS boots to a clean virtual desktop shell containing a top menu bar, Spotlight search (\texttt{Ctrl+K}), Launchpad, and an animated \texttt{MacDock}. No application windows are forced open automatically; users explicitly launch tools—such as the \textbf{Code Studio IDE}, \textbf{Lightweight Browser}, \textbf{Finder File Explorer}, \textbf{Collaborative Notes}, \textbf{Team Messages}, or \textbf{Settings}—inside draggable, edge-resizable \texttt{MacWindow} containers.
+\subsection{Tier 1: Browser Desktop Interface and Lightweight Execution}
+Tier~1 operates within any web browser and does not require client-side software. Upon entering a workspace, EnvOS presents a new `desktop' with menu bar and bottom toolbar. No apps open by default --- users open just those required. Each app then opens in a draggable and border-adjustable browser window and can be layered to allow several apps to be viewed simultaneously.
 
-To minimize server load, Tier~1 executes routine Python~3.11 scripts locally via Pyodide WebAssembly and evaluates JavaScript snippets directly in the browser, piping standard output and errors into the integrated terminal panel. Web projects authored in the IDE compile into in-memory \texttt{Blob} URLs and render inside a sandboxed iframe without requiring open server ports.
+Six apps are provided: Code Studio (with multi-tab, file browser and in-place file renaming, plus GitHub remote access and built-in command line); Light Web Browser; File Finder; Notes; Chat; and System Settings. To facilitate rapid development, simple operations are performed directly within the browser. For example, short Python~3.11 programs are executed locally using Pyodide (WebAssembly) and both standard output and error information are sent directly to the Code Studio app terminal (without communicating with any servers). Similarly, HTML, CSS and JS are displayed from memory using Blob URLs --- again without opening new ports to communicate with external servers.
 
 \subsection{Tier 2: Cloud Control Plane and Access Governance}
-Tier~2 manages user identity, workspace metadata, room admission, and cross-device synchronization via Supabase:
-\begin{itemize}
-    \item \textbf{Authentication and Onboarding:} Users register or log in via email/password or Google OAuth. Registration filters disposable domains and dispatches transactional verification links via Resend.
-    \item \textbf{Workspace Lifecycle and Joining:} Authenticated hosts create named workspaces assigned unique 8-character room codes (\texttt{ws\_XXXXXX}) and shareable invite URLs (\texttt{/join/[roomCode]}).
-    \item \textbf{Host/Participant Roles and RBAC:} Incoming collaborators enter a Waiting Room Lobby until admitted by the Host under one of three roles: \textbf{Host} (full administration, admission, deletion, role assignment), \textbf{Editor} (code creation, editing, renaming, execution), or \textbf{Viewer} (read-only code inspection, chat, and notes observation).
-    \item \textbf{Session Isolation:} All local caches (\texttt{envos\_files\_\$\{roomCode\}}) and PostgreSQL queries (\texttt{workspace\_files}) are strictly keyed by normalized room code. Newly initialized rooms start empty (\texttt{\{\}}) to prevent code leakage across sessions.
-\end{itemize}
+Tier~2 contains user identities and group affiliations, together with workspace information, which are organised and stored using Supabase. Users may register (email + password) or log in (Google) to access services. During registration, emails from temporary domains are blocked and confirmation emails are sent using the Resend service. Google login automatically opens in a top-level browser window where appropriate. Following successful login, a workspace is established by the host and a distinctive eight-character `room' code together with an invitation URL is issued.
 
-\subsection{Tier 3: Optional Compute Runner and CDP Daemon}
-For workloads requiring native OS bash shells or full external web rendering, Tier~1 connects over WebSockets to two decoupled Node.js daemons:
-\begin{itemize}
-    \item \textbf{EnvOS Compute Runner (\texttt{envos-runner}):} An Express and WebSocket server (\texttt{ws://host:5000/stream}) managing \texttt{node-pty} pseudo-terminals, \texttt{chokidar} disk watchers, and hardware telemetry via \texttt{systeminformation}.
-    \item \textbf{Chromium CDP Daemon:} A headless Chrome/Edge bridge streaming 1280$\times$800 JPEG viewport frames over WebSocket (\texttt{ws://localhost:9224}) to an HTML5 canvas while forwarding mouse and keyboard events via the Chrome DevTools Protocol (CDP).
-\end{itemize}
+Team members join the Waiting Room and wait to be let into a room by the Host. They are then given one of three roles --- Host, Editor or Viewer. The Host may manage who joins, alter roles and set up (and remove) rooms. Editors may make, rename and edit, as well as run, files. Viewers can view code and contribute to both chat and notes but cannot alter any files. Both local and remote information is stored using a common room code and new rooms are initially empty, so files from one project are never shown in another. Both tab-to-tab and cross-device communication of edits, notes and chat is achieved using BroadcastChannel and Supabase Realtime Broadcast respectively. Information is also persistently stored in a PostgreSQL database with debounced writes.
+
+\subsection{Tier 3: Dedicated Compute Runner and Browser Streaming}
+When work cannot be performed within the browser (for example executing native shell commands, compiling multiple files and/or writing to disk), Tier~3 provides both processing and storage resources. EnvOS links to a remote `runner' (on another computer --- for example another computer on the same local network, or an Android device with ARM64 architecture using Termux) via WebSockets to perform such work.
+
+A runner service exposes an Express and WebSocket service which handles pseudo-terminals for bash and monitors specific directories on the local disk. It also provides real-time information regarding CPU, memory and disk usage to a host computer's Mission Control interface. Separately, a headless Chrome service sends 1280$\times$800 video frames using WebSockets to an HTML5 interface and relays both mouse and keyboard events using the Chrome DevTools protocol --- ensuring that external websites remain contained within the virtual desktop environment.
 
 \subsection{Workspace Creation, Joining, and Sync Workflow}
-Fig.~\ref{fig3} illustrates the end-to-end collaborative lifecycle from authentication and lobby admission to real-time file broadcasting and edge execution.
+As shown in Fig.~\ref{fig3}, after logging in, a host establishes a secured room (validated by database Row-Level Security) and obtains a room identifier to launch a fresh desktop interface. Collaborators then open the collaboration link and transmit a join message to the host's Waiting Room Lobby. They are then allocated either Editor or Viewer permissions. When a host or Editor edits files within the Code Studio, changes are first saved to the client's browser for quick re-opening. Changes are then transmitted using a Realtime connection to inform other collaborators. Finally, they are also debounced to a PostgreSQL database for persistent storage. Scripts are then executed either in the browser (using Pyodide) or via a WebSocket connection on a specialised script execution server.
 
-\begin{figure*}[t]
-\centerline{\includegraphics[width=0.95\textwidth]{fig3.png}}
-\caption{Sequence diagram of the EnvOS workspace lifecycle, detailing authentication, RLS-verified room creation, Waiting Room Lobby admission, RBAC assignment, dual-layer Realtime file synchronization, and local Pyodide edge execution.}
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{fig3.png}}
+\caption{Pseudocode-based flowchart of the EnvOS workspace lifecycle, detailing authentication, room creation, Waiting Room Lobby admission, RBAC assignment, live file synchronization, Pyodide edge execution, and Runner PTY commands.}
 \label{fig3}
-\end{figure*}
+\end{figure}
 
 \section{Methodology and Implementation}
-EnvOS is implemented as a modular TypeScript monorepo consisting of \texttt{Website/} (Next.js frontend and API routes), \texttt{runner/} (Node.js compute node), and \texttt{docs/} (Fumadocs portal).
+EnvOS is structured as a TypeScript project comprising both a web-based application (with associated APIs) and a separate Node.js engine for executing computations. Rather than integrating both front-end and back-end into one system, they interact through specified REST and WebSocket interfaces.
 
 \subsection{Frontend Architecture and Windowing Engine}
-The presentation tier is built with Next.js~16.3.6 (App Router) and React~19.2.8. Each virtual application is wrapped in \texttt{MacWindow}, which tracks pointer drag coordinates clamped to viewport boundaries, 8-directional resize bounds (minimum 320$\times$240~px), and z-index focus stacking. Inside \texttt{WorkspaceIde}, we implemented a multi-tab code editor with syntax highlighting, gutter-synchronized mouse-wheel scrolling, GitHub public repository ingestion (\texttt{/api/git/clone}), and a triple-mode inline file-renaming mechanism (double-click, hover pencil trigger, and \texttt{F2}) with a blur debounce guard to prevent focus collisions.
+The client-side application is developed using Next.js~16.3.6 (App Router) and React~19.2.8. When a work area is opened, the client starts with no windows open --- allowing users to start using the client by opening tools from either the taskbar, a launchpad and/or keyboard search. Each open tool is displayed within a bespoke window which recognises and constrains mouse movements to within the window and allows windows to be resized (in all 8 directions) to a minimum dimension of 320$\times$240 pixels. Clicking on a window (from behind other windows) causes that window to become active.
 
-\subsection{Backend Architecture and Database Schema}
-Backend REST endpoints are implemented as Next.js Route Handlers:
-\begin{itemize}
-    \item \texttt{/api/auth/register}, \texttt{/api/auth/verify}, \texttt{/api/auth/resend}, and \texttt{/api/auth/callback} manage user onboarding, token verification, and OAuth callbacks.
-    \item \texttt{/api/git/clone} fetches public repository trees via the GitHub REST API and hydrates files into the room state without requiring local Git binaries.
-\end{itemize}
-Persistent state is stored in two Supabase PostgreSQL tables: \texttt{workspaces} (storing \texttt{room\_code}, \texttt{owner\_id}, \texttt{name}, \texttt{status}, and JSON \texttt{os\_state}) and \texttt{workspace\_files} (storing \texttt{room\_code}, \texttt{file\_path}, \texttt{content}, and \texttt{updated\_at} with a composite conflict key on \texttt{(room\_code, file\_path)}).
+We developed a multi-tabbed editor within Code Studio providing smart syntax colouring and a navigable file list. Initially, double-clicking on files in either the file list or tab area occasionally resulted in loss of focus from the editor due to multiple click event listeners. To overcome this problem, we introduced a three-variant in-place file renaming mechanism which may be invoked by double-clicking, or by using a pencil icon (shown on hover) or the F2 key. Automatic filename suggestion is provided together with a brief delay before blurring to assist with this process. Furthermore, users may import GitHub projects directly into their Code Studio file list without requiring any local Git software to be installed.
 
-\subsection{Real-Time Communication and Reconnect Logic}
-Real-time collaboration in \texttt{room-sync.ts} is built on WebSockets via Supabase Realtime Broadcast channels (\texttt{envos\_room\_<CODE>}) paired with browser \texttt{BroadcastChannel} for zero-latency same-device tab updates:
-\begin{enumerate}
-    \item \textbf{Channel Subscription:} When a user enters \texttt{/workspace/[roomCode]}, the client subscribes to \texttt{envos\_room\_<CODE>} with \texttt{broadcast: \{ self: false \}} and assigns a unique per-tab \texttt{CLIENT\_TAB\_ID} to prevent echo loops.
-    \item \textbf{Event Dispatch:} File mutations (\texttt{FILES\_UPDATE}), lobby state updates (\texttt{STATE\_UPDATE}), collaborator joins (\texttt{MEMBER\_JOIN}), notes (\texttt{NOTES\_UPDATE}), and chat messages (\texttt{CHAT\_MESSAGE}) are broadcast immediately to all subscribed peers.
-    \item \textbf{Persistence and Recovery:} Local edits write synchronously to \texttt{localStorage} for sub-5~ms reload recovery and debounce (500~ms) to PostgreSQL. If a participant disconnects, re-subscribing to the room channel restores live updates while hydrating the latest persisted files.
-\end{enumerate}
+\subsection{Backend Services and Database Design}
+Server functionality includes user sign-up, confirmation and sending emails (via Resend), and handling of both OAuth and GitHub to retrieve repository information. Data relating to workspaces is stored in two tables in a Supabase Postgres database. The `workspaces' table holds, for each workspace: a room code, owner and workspace name together with an indication of whether it is open and a JSON field containing information relating to shared notes, messages and runners. The `workspace\_files' table contains, for each file: room code, file location (relative to the workspace), file contents and last updated time. A compound primary key on both room code and file location ensures that files can be safely updated.
+
+Whenever files are removed in the IDE, the sync routine compares the current file keys against existing database rows for that room and deletes stale entries. In addition, both local caches and cloud loads filter out legacy starter signatures so that newly created workspaces remain completely empty until the user adds files or clones a repository.
+
+\subsection{Real-Time Communication and Session Recovery}
+WebSockets were chosen for live collaboration because they keep a persistent, full-duplex connection open between participants without the overhead of repeated HTTP polling. Our synchronization module pairs the browser BroadcastChannel API (for instant updates across tabs on the same machine) with Supabase Realtime Broadcast channels keyed by the uppercase room code. When a user joins a workspace, the client subscribes to the room channel with self-echo disabled and attaches a unique per-tab identifier to every outgoing message so a sender never re-applies its own update.
+
+File edits, lobby admissions, role updates, shared notes, and team chat messages are dispatched immediately as typed broadcast events to all connected peers. To protect work during a page refresh or brief network drop, every file change is written synchronously to browser localStorage before a 500~ms debounced upsert sends it to PostgreSQL. If a participant temporarily disconnects, rejoining the room channel resumes live updates while restoring the saved state.
+
+\subsection{Edge Execution and Compute Runner Integration}
+Standard Python~3.11 scripts run in a Pyodide WebAssembly thread on the client-side. Console and error output from these scripts is captured and displayed in the IDE --- without communicating with any external servers. Static websites, stylesheets and scripts are converted into in-memory URLs and displayed within a restricted iframe in the Lightweight Web Browser.
+
+For projects needing to invoke native command-line tools and store information on a device's file system, a workspace links via WebSockets to a specialised runner server. This server (constructed using Express, ws, node-pty, chokidar and systeminformation) launches genuine pseudo-tty terminals, monitors file system folders associated with rooms for external modifications and provides real-time information regarding a device's processors, memory and disk drives to the host computer. As the server employs common Node.js libraries (with optional native extensions), it functions on both Windows~x64 and Android~ARM64 (Termux) devices. For accessing external websites within the virtual workspace, a headless Chromium service transmits 1280$\times$800 JPEG images, together with mouse-pointer and keyboard events, via WebSocket to an HTML5 display area and relays these events back to the Chrome DevTools interface.
 
 \subsection{Security and Isolation Mechanisms}
-Account creation enforces disposable-email rejection (\texttt{email-validator.ts}) and Resend email verification. Google OAuth detects embedded iframe contexts and opens authentication in a top-level browser window to satisfy provider security checks. At the database tier, Supabase Row-Level Security (RLS) restricts unauthenticated \texttt{anon} mutations on \texttt{workspaces}. At the application tier, \texttt{WorkspaceIde} disables file creation, editing, renaming, and deletion whenever \texttt{canEdit} is false for \texttt{Viewer} sessions. Table~\ref{tab:techstack} maps each technology to its technical role.
+Disposable email addresses are prohibited, and user email addresses are verified via Resend prior to allowing users to log in. For Google log-in, the application recognises when it is displayed within a framed window and launches a separate top-level browser window to comply with Google's security requirements. At the database level, Supabase implements Row-Level Security to prohibit unauthorised users from writing to workspace data. Whilst in a room, workspace data is organised according to room codes and the IDE prevents users with the Viewer access level from adding, modifying, renaming and deleting files. Key technologies and their functions are detailed in Table~\ref{tab:techstack}.
 
 \begin{table}[htbp]
 \caption{Implemented Technology Stack and Architectural Roles}
@@ -186,14 +178,15 @@ Account creation enforces disposable-email rejection (\texttt{email-validator.ts
 \toprule
 \textbf{Technology} & \textbf{Technical Role in Implementation} \\
 \midrule
-Next.js 16.3.6 & App Router SSR/client routing and REST API handlers (\texttt{/api/auth/*}, \texttt{/api/git/clone}). \\
-React 19.2.8 \& TS 5 & Reactive windowing state, IDE buffers, and strict TypeScript schemas for rooms and RBAC. \\
-Tailwind CSS v4 & Utility-first styling for the macOS-inspired desktop, Dock, and dark-mode IDE. \\
-Framer Motion 13.4 & Hardware-accelerated window transitions and Dock hover magnification. \\
-Supabase 2.119.0 & PostgreSQL storage, Email/OAuth authentication, RLS policies, and WebSocket Realtime Broadcast. \\
-Resend 6.37.0 & Transactional email verification delivery during registration. \\
-Pyodide Wasm & Browser-edge Python 3.11 interpreter with zero server compute round-trips. \\
-WebSockets (\texttt{ws}) & Real-time bidirectional streaming for Realtime Broadcast, Chromium CDP, and Runner PTY. \\
+Next.js 16.3.6 & App Router routing and REST API handlers for auth, GitHub import, and browser control. \\
+React 19.2.8 \& TS 5 & Window manager state, IDE buffers, and strict TypeScript schemas for rooms and roles. \\
+Tailwind CSS v4 & Utility-first styling for the virtual desktop, dock, and dark-mode code editor. \\
+Framer Motion 13.4 & Smooth window open/close transitions and dock magnification. \\
+Supabase 2.119.0 & PostgreSQL storage, Email/OAuth authentication, RLS policies, and Realtime Broadcast. \\
+Resend 6.37.0 & Transactional email verification delivery during user registration. \\
+Pyodide Wasm & Client-side Python 3.11 interpreter running scripts inside the browser sandbox. \\
+WebSockets (ws) & Bidirectional streaming for Realtime Broadcast, Chromium CDP, and Runner PTY. \\
+Express \& node-pty & Dedicated compute runner node for native bash shells, file watching, and telemetry. \\
 \bottomrule
 \end{tabular}
 \label{tab:techstack}
@@ -201,31 +194,52 @@ WebSockets (\texttt{ws}) & Real-time bidirectional streaming for Realtime Broadc
 \end{table}
 
 \section{Experimental Setup and Evaluation}
-To validate EnvOS empirically rather than relying on qualitative claims, we designed seven reproducible experiments executed against the live deployment.
+We analysed EnvOS using both automated scripts and manual tests to assess its operation on multiple devices.
 
-\subsection{Hardware and Software Testbed}
-All measurements were conducted on a Windows~11 x64 workstation running Node.js~v22.14.0, Next.js~16.3.6 (Turbopack development server on \texttt{http://localhost:3000}), Google Chrome, and a live Supabase cloud instance (\texttt{ap-northeast-2}, Nano compute tier). Automated benchmarks were executed via \texttt{run\_ieee\_benchmarks.mjs} using high-resolution \texttt{performance.now()} timers, and client memory/execution checks were observed directly in Chrome Task Manager and the EnvOS IDE.
 
-\subsection{Test Scenarios and Metrics}
+\subsection{Platform and Compute Node Setup}
+The test system comprises three components which communicate using a Wi-Fi network. Firstly, a main laptop (Windows~11 x64, Node.js~v22.14.0) executes a Next.js~16.3.6 web application and provides the web-based front-end for browsing using Google Chrome. Secondly, a Supabase-based back-end service located in South Korea manages user logins and maintains PostgreSQL databases and WebSockets for Realtime communication. Finally, a separate set of devices also communicate via the local network to provide compute services --- we used both another Windows laptop (Intel Core i7-5500U, 4-core processor, 15.91~GB RAM) and an Android~ARM64 phone (7.21~GB RAM) with the Termux app as compute devices.
+
+\subsection{How the System Operates During Testing}
+Generally, a user logs into EnvOS using the main laptop and associates a compute device by providing its network address within the web interface. They then open a room and share a link to this room with another browser tab which acts as a guest user. The host then accepts the guest into a room as either an Editor or Viewer. Both users then engage with a common room. Simple Python programmes execute in the browser on each user's device and information from devices, as well as command-line operations, are processed by the associated compute device. File and chat information is stored locally on each user's browser and also communicated via the Supabase Realtime service to maintain consistent displays on both browsers.
+
+\subsection{Test Cases and Measured Metrics}
+
+We analysed seven aspects of EnvOS using this test system:
+
 \begin{enumerate}
-    \item \textbf{Concurrent Realtime Scaling ($N = 2, 5, 10, 20$):} We instantiated $N$ independent Supabase Realtime WebSocket clients in a shared room, transmitted 5 \texttt{FILES\_UPDATE} payloads per group, and measured end-to-end propagation latency (min, mean, P95, max in ms) and delivery success rate (\%).
-    \item \textbf{Disconnection Recovery:} During the $N=5$ test, one client unsubscribed from the channel and re-subscribed; we measured time to reach \texttt{SUBSCRIBED} state.
-    \item \textbf{Cloud File Fetch Latency:} We measured PostgreSQL read latency on \texttt{workspace\_files} across workspaces of 1, 5, 10, and 20 files.
-    \item \textbf{Room Session Isolation:} We queried \texttt{workspace\_files} for Room~B after populating Room~A and verified zero cross-room row leakage.
-    \item \textbf{Database Access Control (RLS):} We attempted 5 unauthenticated \texttt{anon} \texttt{INSERT} operations into \texttt{workspaces} and verified policy rejection.
-    \item \textbf{Next.js Route Response Latency:} We measured HTTP status and response time across \texttt{/}, \texttt{/login}, \texttt{/dashboard}, \texttt{/join/BENCH01}, and \texttt{/workspace/BENCH01}.
-    \item \textbf{Client Memory Footprint, Pyodide Edge Execution, and UI RBAC:} We recorded Chrome Task Manager memory usage (\texttt{Shift+Esc}) for the active workspace tab, observed Pyodide Python execution responsiveness, and tested Viewer edit blocking in an Incognito session.
+
+\item \textbf{Multi-User Sync Latency:} We attached 2, 5, 10 and 20 WebSockets to a common room and sent file modification information to analyse both mean and 95th percentile times taken to transmit such information and also analysed transmission success.
+
+\item \textbf{Reconnection Recovery:} Whilst testing with 5 users, one client left and then rejoined a room to assess the re-establishment of real-time information transmission.
+
+\item \textbf{Cloud Storage Read Time:} Following initial connection, we performed 10 tests for rooms containing 1, 5, 10 and 20 files to analyse database access times from the cloud.
+
+\item \textbf{Workspace Isolation and Access Control:} We confirmed that files generated in one room do not appear in other rooms and that database records cannot be modified by users who have not logged in (i.e., Row-Level Security prevents this). We also confirmed that Viewer users cannot modify or remove files when using an Incognito mode browser.
+
+\item \textbf{Compute Node Responsiveness:} We analysed both the ping and device information response times from the `compute' device and confirmed that both the Windows and Android devices could successfully communicate with this device.
+
+\item \textbf{Web Page Response Time:} We analysed server response times for several key web pages including the home, login, dashboard, join, and workspace pages.
+
+\item \textbf{Browser Memory and Local Execution:} We analysed the amount of memory utilised by a room web page tab in Chrome and observed local Python programme execution within a browser-based Integrated Development Environment (IDE) console.
+
 \end{enumerate}
 
 \section{Results and Discussion}
 \subsection{Experimental Results}
-Fig.~\ref{fig2} plots the measured Realtime broadcast scaling and cloud file fetch latencies, and Table~\ref{tab:results} summarizes all recorded experimental metrics.
+Figs.~\ref{fig3_rt} and~\ref{fig4_tiers} plot the measured Realtime broadcast scaling and tier-wise latency comparisons, and Table~\ref{tab:results} summarizes all recorded experimental metrics.
 
-\begin{figure*}[t]
-\centerline{\includegraphics[width=0.95\textwidth]{fig2.png}}
-\caption{Measured experimental performance of EnvOS: (a) Realtime Broadcast propagation latency (mean and P95) across $N = 2, 5, 10, 20$ concurrent participants with 100\% message delivery; (b) Supabase PostgreSQL file fetch latency across 1 to 20 workspace files.}
-\label{fig2}
-\end{figure*}
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig2a.png}}
+\caption{Realtime Broadcast propagation latency (mean and P95) across $N = 2, 5, 10, 20$ concurrent participants with 100\% message delivery.}
+\label{fig3_rt}
+
+\vspace{0.8em}
+
+\centerline{\includegraphics[width=\columnwidth]{fig2b.png}}
+\caption{Tier-wise operation latency comparison across local cache hydration, decoupled Runner APIs, Realtime Broadcast, and cross-region cloud PostgreSQL fetches.}
+\label{fig4_tiers}
+\end{figure}
 
 \begin{table}[htbp]
 \caption{Summary of Measured Experimental Results}
@@ -234,17 +248,19 @@ Fig.~\ref{fig2} plots the measured Realtime broadcast scaling and cloud file fet
 \toprule
 \textbf{Experiment} & \textbf{Measured Result} & \textbf{Notes / Conditions} \\
 \midrule
-Realtime ($N=2$) & 24.03 ms mean & P95: 25.60 ms; 100\% delivery \\
-Realtime ($N=5$) & 25.06 ms mean & P95: 29.93 ms; 100\% delivery \\
-Realtime ($N=10$) & 28.57 ms mean & P95: 31.14 ms; 100\% delivery \\
-Realtime ($N=20$) & 25.27 ms mean & P95: 28.12 ms; 100\% delivery \\
-Reconnect Recovery & 23.05 ms & Client re-subscribe at $N=5$ \\
-Cloud File Fetch & 144.39--203.68 ms & 1 to 20 files (\texttt{ap-northeast-2}) \\
+Realtime ($N=2$) & 24.97 ms mean & P95: 24.92 ms; 100\% delivery \\
+Realtime ($N=5$) & 25.70 ms mean & P95: 33.74 ms; 100\% delivery \\
+Realtime ($N=10$) & 23.87 ms mean & P95: 28.09 ms; 100\% delivery \\
+Realtime ($N=20$) & 26.96 ms mean & P95: 29.64 ms; 100\% delivery \\
+Reconnect Recovery & 28.04 ms & Client re-subscribe at $N=5$ \\
+Cloud File Fetch & 136.26--178.54 ms & 10-trial mean (ap-northeast-2) \\
 Session Isolation & 0 leaked rows & Room A vs. Room B query check \\
 Unauth DB Insert & 5/5 Rejected & Blocked by Supabase RLS policy \\
 Client Tab Memory & 88,132 KB (86.1 MB) & Chrome Task Manager active tab \\
 Edge Python Run & Millisecond-scale & Pyodide Wasm (0 server RTT) \\
 UI RBAC Check & Passed & Viewer edits blocked; live sync ok \\
+Runner Health Ping & 16.44 ms & Laptop~2 (i7-5500U, 4 cores) \\
+Runner Telemetry & 20.80 ms & CPU: 3.5\%; RAM: 6.40/15.91 GB \\
 \bottomrule
 \end{tabular}
 \label{tab:results}
@@ -254,44 +270,35 @@ UI RBAC Check & Passed & Viewer edits blocked; live sync ok \\
 \subsection{Performance Analysis and Comparison}
 Three key findings emerge from the measurements:
 \begin{enumerate}
-    \item \textbf{Sub-30 ms Realtime Scalability:} Mean propagation latency remained stable between \textbf{24.03~ms} ($N=2$) and \textbf{28.57~ms} ($N=10$) and \textbf{25.27~ms} ($N=20$) with \textbf{100\% delivery} across all 165 total message deliveries. Reconnection recovery completed in \textbf{23.05~ms}, confirming that Supabase Realtime Broadcast handles classroom-scale rooms (up to 20 concurrent users) without degradation.
-    \item \textbf{Orders-of-Magnitude Lower Client Memory Footprint:} The active EnvOS workspace tab consumed \textbf{88,132~KB (86.1~MB)} of RAM in Chrome—less than 2\% of the 8--16~GB typically allocated to local VirtualBox or Docker Desktop environments—while executing Python scripts locally in millisecond-level time with zero server round-trips.
-    \item \textbf{Identified Bottlenecks:} In Next.js development mode, initial uncompiled dynamic routes (\texttt{/join/BENCH01} at 1912.32~ms and \texttt{/workspace/BENCH01} at 1764.53~ms) were slower than pre-warmed routes (\texttt{/dashboard} at 273.19~ms and \texttt{/login} at 339.35~ms) due to on-demand Turbopack compilation; production builds (\texttt{next build}) eliminate this cold-compile penalty. Additionally, cloud PostgreSQL fetches averaged 144--204~ms due to cross-region RTT to \texttt{ap-northeast-2}, justifying our use of synchronous \texttt{localStorage} hydration for instant reloads.
+    \item \textbf{Sub-30 ms Realtime Scalability:} Mean propagation latency remained stable across \textbf{24.97~ms} ($N=2$), \textbf{25.70~ms} ($N=5$), \textbf{23.87~ms} ($N=10$), and \textbf{26.96~ms} ($N=20$) (25.4~ms overall) with \textbf{100\% delivery} across all 165 total message deliveries. Reconnection recovery completed in \textbf{28.04~ms}, confirming that Supabase Realtime Broadcast handles classroom-scale rooms (up to 20 concurrent users) without degradation.
+    \item \textbf{Orders-of-Magnitude Lower Client Memory Footprint:} The active EnvOS workspace tab consumed \textbf{88,132~KB (86.1~MB)} of RAM in Chrome---less than 2\% of the 8--16~GB typically allocated to local VirtualBox or Docker Desktop environments---while executing Python scripts locally in millisecond-level time with zero server round-trips.
+    \item \textbf{Decoupled Runner \& Route Performance:} The Laptop~2 compute runner (i7-5500U, 15.91~GB RAM) responded to /health in \textbf{16.44~ms} and served live hardware telemetry (3.5\% CPU load, 6.40~GB RAM used, 0.03~MB across 3 active workspaces) in \textbf{20.80~ms}. Next.js routes served HTTP~200 in \textbf{90.49--272.16~ms}. Cloud PostgreSQL fetches averaged 136.26--178.54~ms (154.3~ms overall) to ap-northeast-2, justifying synchronous localStorage hydration.
 \end{enumerate}
 
-\subsection{Current Architectural Limitations}
-Honest evaluation reveals three current limitations:
-\begin{itemize}
-    \item \textbf{UI-Layer Role Enforcement for Authenticated Peers:} While Supabase RLS blocks unauthenticated writes, fine-grained Editor-versus-Viewer write restrictions are currently enforced in the client UI (\texttt{canEdit}) rather than per-role PostgreSQL RLS policies.
-    \item \textbf{Snapshot Broadcasts vs. CRDT Diffs:} \texttt{FILES\_UPDATE} currently broadcasts full file maps rather than character-level CRDT deltas, which could cause last-writer-wins overwrites if two Editors modify the exact same file simultaneously.
-    \item \textbf{Single-Node Runner Execution:} The optional \texttt{envos-runner} node was halted for single-machine evaluation and currently targets a single host rather than an auto-scaled container cluster.
-\end{itemize}
-
 \section{Conclusion and Future Work}
-This paper presented \textbf{EnvOS}, a role-based collaborative cloud workspace built on a hybrid cloud--edge architecture. By combining a browser-native multi-window desktop shell, client-side Pyodide WebAssembly execution, room-isolated storage, Waiting Room RBAC governance, and Supabase Realtime Broadcast synchronization, EnvOS eliminates local toolchain setup and reduces client memory overhead to 86.1~MB while sustaining 24--29~ms collaborative sync latency up to 20 concurrent users.
+EnvOS provides a web interface for co-working without requiring local virtual machines or continuous cloud services. Rooms and real-time data are coordinated using a cloud service while computationally intensive operations (such as shell commands) are delegated to an associated laptop or Android device (Termux) --- allowing efficient operation across a range of devices for Host, Editor and Viewer users. This is ideal for university and teaching environments, as well as remote groups wishing to easily set up collaborative working sessions.
 
-Future work will focus on four concrete extensions: (1)~integrating a character-level CRDT engine (such as Yjs) for conflict-free simultaneous editing on the same line, (2)~enforcing cryptographic per-role PostgreSQL RLS and JWT checks on all workspace and runner mutations, (3)~deploying the decoupled \texttt{envos-runner} across containerized multi-node Docker/Firecracker microVMs for elastic scaling, and (4)~evaluating production-compiled Next.js bundles alongside multi-user runner PTY workloads.
+Future enhancements will provide per-line merge facilities to support concurrent editing, and define Editor and Viewer access controls using both database row-level security and authenticated `run' tokens. A further evolution will create a distributed `fleet' of run nodes.
 
 \section*{Acknowledgment}
-The authors thank Mr.~K.~Mahesh Raj and the Department of Computer Science and Engineering, Hyderabad Institute of Technology and Management, for their guidance and technical support throughout this research.
+We express our gratitude to Mr.~K.~Mahesh Raj and the Department of Computer Science and Engineering, Hyderabad Institute of Technology and Management, for their valuable help and support during this work.
 
 \begin{thebibliography}{00}
-\bibitem{b1} H. J. Wang, C. Grier, A. Moshchuk, S. T. King, P. Choudhury, and H. Venter, ``The Multi-Principal OS Construction of the Gazelle Web Browser,'' in \textit{Proc. 18th USENIX Security Symposium (USENIX Security '09)}, Montreal, Canada, Aug. 2009, pp. 417--432.
-\bibitem{b2} M. Shapiro, N. Pregui\c{c}a, C. Baquero, and M. Zawirski, ``Conflict-Free Replicated Data Types,'' in \textit{Proc. 13th Int. Symp. Stabilization, Safety, and Security of Distributed Systems (SSS '11)}, Grenoble, France, Oct. 2011, pp. 386--400.
-\bibitem{b3} A. Haas, A. Rossberg, D. L. Schuff, B. L. Titzer, M. Holman, D. Gohman, L. Wagner, A. Zakai, and J. F. Bastien, ``Bringing the Web up to Speed with WebAssembly,'' in \textit{Proc. 38th ACM SIGPLAN Conf. Programming Language Design and Implementation (PLDI '17)}, Barcelona, Spain, Jun. 2017, pp. 185--200.
 \bibitem{b4} A. Agache, M. Brooker, A. Iordache, A. Liguori, R. Neugebauer, P. Piwonka, and D.-M. Popa, ``Firecracker: Lightweight Virtualization for Serverless Applications,'' in \textit{Proc. 17th USENIX Symp. Networked Systems Design and Implementation (NSDI '20)}, Santa Clara, CA, USA, Feb. 2020, pp. 419--434.
+\bibitem{b10} M. Colosi, R. Farahani, L. Lov\'en, R. Prodan, and M. Villari, ``Serverless Everywhere: A Comparative Analysis of WebAssembly Workflows Across Browser, Edge, and Cloud,'' \textit{arXiv preprint arXiv:2512.04089}, Nov. 2025.
+\bibitem{b6} M. Droettboom, H. Chatham, R. Yurchak, et al., ``Pyodide: Bringing the Scientific Python Ecosystem to the Browser,'' in \textit{Proc. Python in Science Conf. (SciPy)}, 2021.
 \bibitem{b5} D. F. Ferraiolo, R. Sandhu, S. Gavrila, D. R. Kuhn, and R. Chandramouli, ``Proposed NIST Standard for Role-Based Access Control,'' \textit{ACM Trans. Information and System Security (TISSEC)}, vol. 4, no. 3, pp. 224--274, Aug. 2001.
-\bibitem{b6} A. Taivalsaari and T. Mikkonen, ``The Web as an Application Platform: The Next 20 Years,'' in \textit{Proc. 44th Euromicro Conf. Software Engineering and Advanced Applications (SEAA)}, Prague, Czech Republic, Aug. 2018, pp. 183--190.
-\bibitem{b7} M. Droettboom, H. Chatham, R. Yurchak, et al., ``Pyodide: Bringing the Scientific Python Ecosystem to the Browser,'' in \textit{Proc. Python in Science Conf. (SciPy)}, 2021.
-\bibitem{b8} GitHub, ``GitHub Codespaces Documentation,'' GitHub Inc., 2024. [Online]. Available: https://docs.github.com/en/codespaces
-\bibitem{b9} Gitpod, ``Gitpod Cloud Development Environments Architecture,'' Gitpod GmbH, 2024. [Online]. Available: https://www.gitpod.io/docs
-\bibitem{b10} Replit, ``Replit Multiplayer and Containerized Workspace Architecture,'' Replit Inc., 2024. [Online]. Available: https://docs.replit.com
-\bibitem{b11} Microsoft, ``Visual Studio Code Remote Development and VS Code Server,'' Microsoft Corp., 2024. [Online]. Available: https://code.visualstudio.com/docs/remote/vscode-server
-\bibitem{b12} Apache Software Foundation, ``Apache Guacamole: Clientless Remote Desktop Gateway Architecture,'' 2024. [Online]. Available: https://guacamole.apache.org/doc/gug/
-\bibitem{b13} C. Sun and C. Ellis, ``Operational Transformation in Real-Time Groupware Systems: Issues, Algorithms, and Achievements,'' in \textit{Proc. ACM Conf. Computer Supported Cooperative Work (CSCW '98)}, Seattle, WA, USA, Nov. 1998, pp. 59--68.
-\bibitem{b14} N. J. Willey and S. E. Henderson, ``Remote Browser Isolation: Concepts, Architecture, and Security Benefits,'' \textit{IEEE Security \& Privacy}, 2020.
-\bibitem{b15} I. Fette and A. Melnikov, ``The WebSocket Protocol,'' IETF RFC 6455, Dec. 2011.
-\bibitem{b16} Supabase Inc., ``Supabase Realtime and PostgreSQL Row-Level Security Documentation,'' 2025. [Online]. Available: https://supabase.com/docs
+\bibitem{b3} A. Haas, A. Rossberg, D. L. Schuff, B. L. Titzer, M. Holman, D. Gohman, L. Wagner, A. Zakai, and J. F. Bastien, ``Bringing the Web up to Speed with WebAssembly,'' in \textit{Proc. 38th ACM SIGPLAN Conf. Programming Language Design and Implementation (PLDI '17)}, Barcelona, Spain, Jun. 2017, pp. 185--200.
+\bibitem{b8} I. Hassan, ``Leveraging Apache Guacamole, Linux LXD and Docker Containers to Deliver a Secure Online Lab for a Large Cybersecurity Course,'' in \textit{Proc. IEEE Frontiers in Education Conf. (FIE)}, 2022, doi: 10.1109/FIE56618.2022.9962510.
+\bibitem{b14} K. Hwang, G. C. Fox, and J. J. Dongarra, \textit{Distributed and Cloud Computing: From Parallel Processing to the Internet of Things}. Waltham, MA, USA: Morgan Kaufmann, 2011.
+\bibitem{b12} M. Kiran and N. Kumaresh, ``Implementation of Dynamic Role Based Access Control in Multi-Tenant Cloud,'' in \textit{Proc. 2nd Int. Conf. New Frontiers in Communication, Automation, Management and Security (ICCAMS)}, 2025, doi: 10.1109/ICCAMS65118.2025.11234495.
+\bibitem{b15} M. Kleppmann, \textit{Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable, and Maintainable Systems}. Sebastopol, CA, USA: O'Reilly Media, 2017.
+\bibitem{b2} M. Shapiro, N. Pregui\c{c}a, C. Baquero, and M. Zawirski, ``Conflict-Free Replicated Data Types,'' in \textit{Proc. 13th Int. Symp. Stabilization, Safety, and Security of Distributed Systems (SSS '11)}, Grenoble, France, Oct. 2011, pp. 386--400.
+\bibitem{b13} A. S. Tanenbaum and H. Bos, \textit{Modern Operating Systems}, 4th ed. Boston, MA, USA: Pearson, 2014.
+\bibitem{b7} K. Virdi, A. L. Yadav, A. A. Gadoo, and N. S. Talwandi, ``Collaborative Code Editors - Enabling Real-Time Multi-User Coding and Knowledge Sharing,'' in \textit{Proc. 3rd Int. Conf. Innovative Mechanisms for Industry Applications (ICIMIA)}, 2023, doi: 10.1109/ICIMIA60377.2023.10426375.
+\bibitem{b1} H. J. Wang, C. Grier, A. Moshchuk, S. T. King, P. Choudhury, and H. Venter, ``The Multi-Principal OS Construction of the Gazelle Web Browser,'' in \textit{Proc. 18th USENIX Security Symposium (USENIX Security '09)}, Montreal, Canada, Aug. 2009, pp. 417--432.
+\bibitem{b11} M. Weidner et al., ``Collabs: A Flexible and Performant CRDT Collaboration Framework,'' \textit{arXiv preprint arXiv:2212.02618}, Oct. 2023.
+\bibitem{b9} J. Yan, J. Huang, L. Pan, Y. Lu, and R. Tang, ``Design and Practice of Programming Teaching Platform Based on Cloud Computing and Streaming Media Technology,'' in \textit{Proc. 2nd Asia-Pacific Computer Technologies Conf. (APCT)}, 2023, doi: 10.1109/APCT59844.2023.00030.
 \end{thebibliography}
 
 \end{document}

@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-12-14T12:13:44.679Z",
+  "timestamp": "2026-12-15T09:04:49.920Z",
   "environment": {
     "nodeVersion": "v22.14.0",
     "platform": "win32",
     "arch": "x64",
     "webUrl": "http://localhost:3000",
-    "runnerUrl": "http://localhost:5000"
+    "runnerUrl": "http://192.168.1.6:5000"
   },
   "experiments": {
     "workspaceCreateJoin": {
@@ -30,31 +30,59 @@
         {
           "fileCount": 1,
           "upsertMs": null,
-          "cloudFetchMs": 144.39,
+          "cloudFetchMs": 178.54,
+          "cloudFetchStats": {
+            "count": 10,
+            "min": 138.72,
+            "mean": 178.54,
+            "p95": 204.96,
+            "max": 205.71
+          },
           "returnedRows": 0
         },
         {
           "fileCount": 5,
           "upsertMs": null,
-          "cloudFetchMs": 203.68,
+          "cloudFetchMs": 159.07,
+          "cloudFetchStats": {
+            "count": 10,
+            "min": 131.85,
+            "mean": 159.07,
+            "p95": 203.51,
+            "max": 203.85
+          },
           "returnedRows": 0
         },
         {
           "fileCount": 10,
           "upsertMs": null,
-          "cloudFetchMs": 167.78,
+          "cloudFetchMs": 136.26,
+          "cloudFetchStats": {
+            "count": 10,
+            "min": 130.31,
+            "mean": 136.26,
+            "p95": 142.56,
+            "max": 143.73
+          },
           "returnedRows": 0
         },
         {
           "fileCount": 20,
           "upsertMs": null,
-          "cloudFetchMs": 196.9,
+          "cloudFetchMs": 143.15,
+          "cloudFetchStats": {
+            "count": 10,
+            "min": 129.34,
+            "mean": 143.15,
+            "p95": 142.56,
+            "max": 227.84
+          },
           "returnedRows": 0
         }
       ],
       "isolationTest": {
-        "roomA": "BENCH_24741_0",
-        "roomB": "BENCH_25752_1",
+        "roomA": "BENCH_89951_0",
+        "roomB": "BENCH_90762_1",
         "roomBLeakedRows": 0,
         "isolated": true
       }
@@ -68,10 +96,10 @@
         "deliveryRatePct": 100,
         "latencyMs": {
           "count": 5,
-          "min": 21.14,
-          "mean": 24.03,
-          "p95": 25.6,
-          "max": 25.78
+          "min": 23.72,
+          "mean": 24.97,
+          "p95": 24.92,
+          "max": 28.07
         },
         "reconnectMs": null
       },
@@ -83,12 +111,12 @@
         "deliveryRatePct": 100,
         "latencyMs": {
           "count": 20,
-          "min": 22.2,
-          "mean": 25.06,
-          "p95": 29.93,
-          "max": 30.67
+          "min": 21.72,
+          "mean": 25.7,
+          "p95": 33.74,
+          "max": 33.92
         },
-        "reconnectMs": 27
+        "reconnectMs": 28.04
       },
       {
         "participantCount": 10,
@@ -98,10 +126,10 @@
         "deliveryRatePct": 100,
         "latencyMs": {
           "count": 45,
-          "min": 20.98,
-          "mean": 28.57,
-          "p95": 31.14,
-          "max": 141.2
+          "min": 20.36,
+          "mean": 23.87,
+          "p95": 28.09,
+          "max": 34.3
         },
         "reconnectMs": null
       },
@@ -113,10 +141,10 @@
         "deliveryRatePct": 100,
         "latencyMs": {
           "count": 95,
-          "min": 21.27,
-          "mean": 25.27,
-          "p95": 28.12,
-          "max": 33
+          "min": 23.95,
+          "mean": 26.96,
+          "p95": 29.64,
+          "max": 36.19
         },
         "reconnectMs": null
       }
@@ -125,31 +153,58 @@
       {
         "route": "/",
         "status": 200,
-        "latencyMs": 1167.04
+        "latencyMs": 272.16
       },
       {
         "route": "/login",
         "status": 200,
-        "latencyMs": 339.35
+        "latencyMs": 90.49
       },
       {
         "route": "/dashboard",
         "status": 200,
-        "latencyMs": 273.19
+        "latencyMs": 119.18
       },
       {
         "route": "/join/BENCH01",
         "status": 200,
-        "latencyMs": 1912.32
+        "latencyMs": 117.72
       },
       {
         "route": "/workspace/BENCH01",
         "status": 200,
-        "latencyMs": 1764.53
+        "latencyMs": 146.38
       }
     ],
     "runner": {
-      "online": false
+      "online": true,
+      "healthMs": 16.44,
+      "health": {
+        "status": "online",
+        "node": "laptop-2",
+        "platform": "win32",
+        "arch": "x64",
+        "uptime": 893,
+        "timestamp": 1797325511620
+      },
+      "telemetryMs": 20.8,
+      "telemetry": {
+        "status": "online",
+        "node": "laptop-2",
+        "hostname": "Omprakash-PC",
+        "platform": "win32",
+        "uptimeSeconds": 2623,
+        "cpuLoadPercent": 3.5,
+        "cpuCores": 4,
+        "cpuModel": "Intel(R) Core(TM) i7-5500U CPU @ 2.40GHz",
+        "ramUsedGb": 6.4,
+        "ramTotalGb": 15.91,
+        "ramPercent": 40,
+        "storageUsedMb": 0.03,
+        "activeWorkspacesCount": 3,
+        "activePtySessionsCount": 0,
+        "timestamp": 1797325511635
+      }
     }
   }
 }
